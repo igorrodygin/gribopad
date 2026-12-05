@@ -1,0 +1,38 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f6f3e7">
+<title>Грибопад — лесная аркада</title><link rel="icon" href="{{favicon}}">
+<script>{{bridge}}</script><script>{{platform}}
+let safeLocal; try { safeLocal = window.localStorage; } catch {}
+const platform = connectPlatform(window.vkBridge, safeLocal, n => {
+  const best = document.getElementById('best'); if (best) best.textContent = n;
+});
+</script><style>{{css}}</style></head><body>
+<div class="shell">
+<header><div class="brand"><span class="brandmark"><img src="{{sprite0}}" alt=""></span>Лесная аркада</div>
+<div class="toolbar"><button id="shop" aria-label="Магазин тем">☾ <span>Темы</span></button><button id="help" aria-label="Правила"><span aria-hidden="true">?</span><span class="toolname">Правила</span></button><button id="sound" aria-pressed="true" aria-label="Выключить звук"><span id="soundmark" aria-hidden="true">♫</span><span class="toolname" id="soundlabel">Звук вкл.</span></button></div></header>
+<main>
+<section class="hero"><div class="hero-copy"><h1>Грибопад</h1><p>Собирай одинаковые грибы по три в ряд.</p></div></section>
+<div class="layout">
+<aside class="left">
+<section class="scorecard card"><h2>Счёт</h2><strong id="score">0</strong><div class="record"><span class="star">★</span> Рекорд <b id="best">0</b></div></section>
+<section class="card harvest"><h2>Корзинка</h2><div><img src="{{basket}}" alt=""><span><strong id="picked">0</strong> <span id="pieces">грибов</span></span></div></section>
+<section class="species card"><h2>Грибной атлас</h2>
+<div><img src="{{sprite0}}" alt="">Мухомор</div><div><img src="{{sprite1}}" alt="">Сыроежка</div><div><img src="{{sprite2}}" alt="">Лисичка</div></section>
+</aside>
+<section class="machine" aria-label="Игровое поле">
+<div class="machinehead"><h2><i></i>Поляна</h2><button id="pause" aria-label="Пауза" title="Пауза" disabled>Ⅱ</button></div>
+<div class="well"><canvas id="board" width="490" height="630" aria-label="Игровое поле, 7 столбцов и 9 рядов. Управляйте стрелками или кнопками под полем." tabindex="0"></canvas>
+<div id="notice" aria-live="polite"></div>
+<div class="start"><button id="start">Играть <span aria-hidden="true">▶</span></button></div></div>
+<div class="pad"><button data-action="left" aria-label="Гриб влево">←</button><button data-action="drop" class="drop" aria-label="Сбросить гриб"><span>↓</span> Сбросить</button><button data-action="right" aria-label="Гриб вправо">→</button></div>
+</section>
+<aside class="right">
+<section class="next card"><h2>Следующий гриб</h2><div class="preview"><img id="nextimg" alt=""></div><strong id="nextname"></strong></section>
+<section class="controls card"><h2>Управление</h2><div><span><kbd>←</kbd> <kbd>→</kbd></span>Двигать</div><div><kbd>↓</kbd>На клетку вниз</div><div><kbd>пробел</kbd>Сбросить</div><div><kbd>P</kbd>Пауза</div></section>
+</aside></div></main></div>
+<dialog id="modal"><div class="dialogcap"><img src="{{sprite0}}" alt=""></div><h2 id="dialogtitle"></h2><p id="dialogbody"></p><div id="offer" hidden><img src="{{moonpreview}}" alt="Лунный серп и звёзды над поляной"><p id="shopstatus" role="status"></p><button id="buy" hidden></button></div><button id="primary"></button></dialog>
+<script>const art=[ '{{sprite0}}','{{sprite1}}','{{sprite2}}' ];
+const forestSrc='{{board}}';
+{{commerce}}
+{{engine}}
+{{app}}</script></body></html>

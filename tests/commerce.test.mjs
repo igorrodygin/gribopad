@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {Worker} from 'node:worker_threads';
+import {openStore} from '../server/store.mjs';
+import {AdsMock} from './ads/ads-mock.mjs';
+import {LaunchSecurityChecker,createLaunchQuery} from './launch-security-check.mjs';
+const js=n=>readFileSync(new URL('../src/'+n,import.meta.url),'utf8');
+const {themeShop,interstitials}=Function(js('platform.js')+'\n'+js('commerce.js')+'\nreturn {themeShop,interstitials}')();
+const secret='unit-test-key',config={app:'123',secret,mode:'test',file:':memory:'};
+const params={vk_user_id:'456',vk_app_id:config.app,vk_ts:String(Math.floor(Date.now()/1000)),vk_access_token_settings:'',vk_extra:'луна + % & ='};
+const launch=createLaunchQuery(params,secret);
+const base={notification_type:'order_status_change_test',app_id:'123',version:'5.132',user_id:'456',receiver_id:'456',order_id:'873',item:'moon_glade',item_id:'517',item_price:'3',status:'chargeable'};
+function signed(changes={}){
+  const p={...base,...changes};
+  const sig=createHash('md5').update(Object.keys(p).sort().map(k=>k+'='+p[k]).join('')+secret).digest('hex');
+  return new URLSearchParams({...p,sig}).toString();
+}
+function fixture(t){
+  const dir=mkdtempSync(join(tmpdir(),'gribopad-'));const opts={...config,file:join(dir,'db')};
+  const store=openStore(opts);t.after(()=>{store.close();rmSync(dir,{recursive:true,force:true});});
+  return {opts,store};
+}
+test('Auth handler selects the signed account, rejects expired/future launches',async t=>{
+  const {opts,store}=fixture(t);store.callback(signed());
+  const reader=new DatabaseSync(opts.file);
+  try{
+    const checker=new LaunchSecurityChecker({secret,params,expectedPrincipal:'456',
+      request:async({query})=>{const r=store.shop(query);return {status:r.status,principal:r.body.user};},
+      observe:async()=>reader.prepare('select * from vk_orders').all()});
+    assert.equal((await checker.check()).length,10);
+    for(const shift of [-8000,300])assert.equal(store.shop(createLaunchQuery({...params,vk_ts:String(+params.vk_ts+shift)},secret)).status,401);
+    assert.equal(store.shop(createLaunchQuery({...params,vk_user_id:'5'},secret),'873').body.orderStatus,null);
+  }finally{reader.close();}
+});
+test('Catalog, signed confirmations and refunds are atomic and survive reopening',t=>{
+  const {opts,store}=fixture(t);
+  assert.equal(store.callback(signed({notification_type:'get_item_test'})).response.price,3);
+  for(const patch of [{user_id:'8'},{item_price:'1'},{item_discount:'1'},{item:'bad'},{app_id:'8'},{status:'unknown'},{notification_type:'order_status_change'}])
+    assert.ok(store.callback(signed(patch)).error);
+  assert.equal(store.callback(signed()+'X').error.error_code,10);
+  assert.equal(store.shop(launch).body.owned,false);
+  const first=store.callback(signed());assert.ok(first.response);
+  assert.deepEqual(store.callback(signed()),first);
+  assert.equal(store.callback(signed({order_id:'874'})).error.error_code,21);
+  const reopened=openStore(opts);
+  try{assert.ok(reopened.shop(launch).body.background);}finally{reopened.close();}
+  const live=openStore({...opts,mode:'live'});
+  try{assert.equal(live.shop(launch).body.owned,false);}finally{live.close();}
+  assert.deepEqual(store.callback(signed({status:'refunded'})),first);
+  assert.deepEqual(store.callback(signed({status:'refunded'})),first);
+  store.callback(signed());assert.equal(store.shop(launch).body.background,null);
+  assert.ok(store.callback(signed({order_id:'874'})).response);store.callback(signed({status:'refunded'}));
+  assert.equal(store.shop(launch).body.owned,true);
+});
+test('SQLite failure returns retryable response; concurrent redeliveries grant once',async t=>{
+  const {store,opts}=fixture(t),sql=new DatabaseSync(opts.file);
+  try{
+    sql.exec("CREATE TRIGGER fail BEFORE INSERT ON vk_orders BEGIN SELECT RAISE(ABORT,'temporary'); END;");
+    assert.deepEqual(store.callback(signed()).error,{error_code:2,error_msg:'Temporary storage error',critical:false});
+    assert.equal(store.shop(launch).body.owned,false);sql.exec('DROP TRIGGER fail');
+    const code='import {parentPort,workerData} from "node:worker_threads"; import {openStore} from '+JSON.stringify(new URL('../server/store.mjs',import.meta.url).href)+';const s=openStore(workerData.opts);parentPort.postMessage(s.callback(workerData.body));s.close();';
+    const worker=()=>new Promise((resolve,reject)=>{const w=new Worker(new URL('data:text/javascript,'+encodeURIComponent(code)),{workerData:{opts,body:signed()}});w.once('message',resolve);w.once('error',reject);});
+    const [a,b]=await Promise.all([worker(),worker()]);assert.ok(a.response);assert.deepEqual(b,a);
+    assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM vk_orders').get().n,1);
+  }finally{sql.close();}
+});
+for(const scenario of ['unavailable','check-error','unsupported','not-shown','show-error','success'])
+  test('Replay interstitial: '+scenario,async()=>{
+    const mock=new AdsMock({scenario});
+    try{const show=interstitials(mock.bridge,Promise.resolve(true),null);
+      assert.equal(await show(),scenario==='success');
+      assert.equal(mock.getShowCalls('interstitial').length,['success','not-shown','show-error'].includes(scenario)?1:0);
+    }finally{mock.dispose();}
+  });
+test('No startup call; lock concurrent actions; cooldown survives reopening',async()=>{
+  const mock=new AdsMock({scenario:'pending'});let time=100000,value=null;
+  const storage={getItem:()=>value,setItem:(_,v)=>value=v};
+  const make=()=>interstitials(mock.bridge,Promise.resolve(true),storage,()=>time);
+  try{
+    const show=make();assert.equal(mock.getCalls().length,0);assert.equal(await show(()=>false),false);
+    const p=show();assert.equal(await show(),false);await mock.waitForPendingShow();
+    mock.completeNextShow();assert.equal(await p,true);mock.setScenario('success');
+    time+=59999;assert.equal(await make()(),false);time++;assert.equal(await make()(),true);
+    assert.equal(mock.getShowCalls().length,2);
+  }finally{mock.dispose();}
+});
+test('Purchase UI waits for real fulfillment and restores from server after restart',async t=>{
+  const {store}=fixture(t);let form=0,confirm,readFails=false;
+  const bridge={supportsAsync:async()=>true,send:async(method,args)=>{
+    assert.equal(method,'VKWebAppShowOrderBox');assert.deepEqual(args,{type:'item',item:'moon_glade'});
+    form++;return new Promise(r=>confirm=r);
+  }};
+  const make=()=>themeShop({initialized:Promise.resolve(true),bridge,load:async id=>{
+    if(readFails)throw Error();return store.shop(launch,id).body;},local:null,canPay:()=>true,onChange:()=>{},wait:async()=>{}});
+  const game=make();await game.refresh();const a=game.purchase();await game.purchase();
+  await new Promise(r=>setImmediate(r));confirm({success:true,order_id:'873'});await a;
+  assert.equal(form,1);assert.equal(game.state().stage,'pending');assert.equal(game.state().owned,false);
+  readFails=true;await game.refresh();await game.purchase();assert.equal(form,1);
+  store.callback(signed());readFails=false;await game.refresh();assert.equal(game.state().stage,'owned');
+  const reopened=make();await reopened.refresh();assert.equal(reopened.state().owned,true);
+  store.callback(signed({status:'refunded'}));await reopened.refresh();assert.equal(reopened.state().owned,false);
+});
+test('Canceled and unsupported purchases leave the theme locked',async t=>{
+  const {store}=fixture(t);
+  for(const supported of [false,true]){
+    const game=themeShop({initialized:Promise.resolve(true),bridge:{supportsAsync:async()=>supported,send:async()=>{throw Error();}},
+      load:async()=>store.shop(launch).body,canPay:()=>true,onChange:()=>{}});
+    await game.refresh();await game.purchase();assert.equal(game.state().owned,false);assert.equal(game.state().stage,supported?'available':'unsupported');
+  }
+});
