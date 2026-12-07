@@ -41,7 +41,7 @@ function themeShop({bridge, initialized, load, local, canPay, onChange, wait=ms=
       if(pending)return read();
     }
     if(data.owned || data.orderStatus==='refunded')setPending('');
-    const stage=data.owned?'owned':pending?'pending':canPay() && await deadline(bridge.supportsAsync('VKWebAppShowOrderBox'),2000)?'available':'unsupported';
+    const stage=data.owned?'owned':pending?'pending':data.paymentsEnabled!==false && canPay() && await deadline(bridge.supportsAsync('VKWebAppShowOrderBox'),2000)?'available':'unsupported';
     publish({...data,stage});
   }
   async function refresh(manualCheck = false) {

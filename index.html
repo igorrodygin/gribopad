@@ -240,7 +240,7 @@ function themeShop({bridge, initialized, load, local, canPay, onChange, wait=ms=
       if(pending)return read();
     }
     if(data.owned || data.orderStatus==='refunded')setPending('');
-    const stage=data.owned?'owned':pending?'pending':canPay() && await deadline(bridge.supportsAsync('VKWebAppShowOrderBox'),2000)?'available':'unsupported';
+    const stage=data.owned?'owned':pending?'pending':data.paymentsEnabled!==false && canPay() && await deadline(bridge.supportsAsync('VKWebAppShowOrderBox'),2000)?'available':'unsupported';
     publish({...data,stage});
   }
   async function refresh(manualCheck = false) {
@@ -619,7 +619,7 @@ const betweenRounds = interstitials(window.vkBridge,initialized,safeLocal);
 let dayPreference;
 const theme = themeShop({
   bridge:window.vkBridge,initialized,local:safeLocal,
-  canPay:()=>!/iphone|ipad|ios/i.test(launch.get('vk_platform')||''),
+  canPay:()=>launch.get('vk_client')==='ok' || !/iphone|ipad|ios/i.test(launch.get('vk_platform')||''),
   async load(orderId){
     const res=await fetch('/api/shop',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({launch:location.search.slice(1),orderId}),signal:AbortSignal.timeout(5000),
@@ -642,13 +642,13 @@ function showShopState(s){
     label=useNight?'Вернуть обычную':'Включить лунную';
   }else{
     if(s.owned===false && sprites[3].src!==forestSrc)sprites[3].src=forestSrc;
-    if(s.stage==='available'){text=s.message||'Одна покупка для всех ваших устройств VK.';label='Купить за '+s.product.price+' '+(s.product.price===1?'голос':'голоса');}
+    if(s.stage==='available'){text=s.message||'Тема сохранится в вашем аккаунте.';label='Купить за '+s.product.price+' '+(s.site==='OK'?'ОКа':'голоса');}
     else if(s.stage==='pending'){text='Ждём подтверждения оплаты. Можно продолжать игру. Если тема долго не появляется, напиши в поддержку.';label='Проверить покупку';}
-    else if(s.stage==='paying'){text='Открыто окно оплаты VK.';b.hidden=true;}
+    else if(s.stage==='paying'){text='Открыто окно оплаты.';b.hidden=true;}
     else if(s.stage==='unsupported'){text='Покупки недоступны в этом клиенте.';b.hidden=true;}
     else if(s.stage==='loading'){text='Проверяем доступ…';b.hidden=true;}
     else if(isVK){text='Магазин временно недоступен.';label='Попробовать снова';}
-    else {text='Покупки доступны при запуске из VK.';b.hidden=true;}
+    else {text='Покупки доступны при запуске из VK или Одноклассников.';b.hidden=true;}
   }
   el('shopstatus').textContent=text;b.textContent=label;
 }

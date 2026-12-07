@@ -113,3 +113,32 @@ test('Canceled and unsupported purchases leave the theme locked',async t=>{
     await game.refresh();await game.purchase();assert.equal(game.state().owned,false);assert.equal(game.state().stage,supported?'available':'unsupported');
   }
 });
+
+test('OK signed launch, shared catalog, separate payment confirmation and retry',t=>{
+  const {opts}=fixture(t);
+  const settings={...opts,okKey:'public-key',okSecret:'callback-key'};
+  const s=openStore(settings);t.after(()=>s.close());
+  const okLaunch=createLaunchQuery({...params,vk_client:'ok',vk_ok_user_id:'456'},secret);
+  const offer=s.shop(okLaunch).body;
+  assert.equal(offer.user,'ok:456');
+  const item=offer.product.item_id;
+  assert.equal(s.callback(signed({site:'OK',item,notification_type:'get_item_test'})).response.price,3);
+  assert.equal(s.callback(signed({version:'5.199',notification_type:'get_item_test'})).response.price,3);
+  function payment(changes={}){
+    const p={uid:'456',transaction_id:'9001',amount:'3',method:'callbacks.payment',
+      product_code:item,application_key:settings.okKey,transaction_time:'2026-12-07 11:00:00',...changes};
+    const sig=createHash('md5').update(Object.keys(p).sort().map(k=>k+'='+p[k]).join('')+settings.okSecret).digest('hex');
+    return new URLSearchParams({...p,sig}).toString();
+  }
+  assert.equal(s.okPayment(payment()+'x').error_code,1001);
+  for(const patch of [{amount:'1'},{product_code:'moon_glade_ok_live'},{application_key:'other'}])
+    assert.equal(s.okPayment(payment(patch)).error_code,1001);
+  assert.equal(s.shop(okLaunch).body.owned,false);
+  assert.equal(s.okPayment(payment()),true);
+  assert.equal(s.okPayment(payment()),true);
+  assert.equal(s.okPayment(payment({uid:'987'})).error_code,1001);
+  assert.equal(s.okPayment(payment({transaction_id:'other'})).error_code,1001);
+  assert.equal(s.shop(launch).body.owned,false);
+  const reopened=openStore(settings);
+  try{assert.ok(reopened.shop(okLaunch).body.background);}finally{reopened.close();}
+});
