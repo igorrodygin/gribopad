@@ -70,6 +70,12 @@ function render(now) {
       drawSprite(kind,x,land,.86,0,.23);ctx.fillStyle='#cad7a866';
       ctx.fillRect((x+.23)*size,(land+.92)*size,.54*size,2);
     }
+    if (g.guiding && g.phase === 'falling') {
+      const left = OPENING_COLUMN * size, top = (ROWS - 2) * size;
+      ctx.fillStyle = '#f6ce7450';ctx.fillRect(left,top,size,size);
+      ctx.strokeStyle = '#ffe196';ctx.lineWidth = 4;
+      ctx.strokeRect(left+3,top+3,size-6,size-6);
+    }
     drawSprite(kind,x,y,1);
   }
   for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++) {
@@ -101,7 +107,17 @@ function render(now) {
     }
   }
 }
+function updateGuide() {
+  const guide = el('guide');
+  guide.hidden = !g.guiding || g.phase !== 'falling';
+  if (guide.hidden) return;
+  const offset = OPENING_COLUMN - g.piece.x;
+  const hint = offset === 0 ? 'Теперь нажми «Сбросить» или пробел'
+    : 'Сдвинь гриб ' + (offset > 0 ? 'вправо →' : 'влево ←') + ' к золотой клетке';
+  if (guide.textContent !== hint) guide.textContent = hint;
+}
 function updateHud() {
+  updateGuide();
   el('score').textContent=g.score; el('best').textContent=platform.best;
   el('picked').textContent=g.picked;
   const tens=g.picked%100, ones=g.picked%10;
@@ -148,24 +164,38 @@ function input(action) {
   else { g.clock=0;step(g,action==='drop'); }
   if(lastPhase!==g.phase) transition();
   else updateNextIfChanged();
+  updateGuide();
   render(performance.now());
 }
 function showDialog(type) {
   view=type;manualPause=type==='pause';
   el('offer').hidden=type!=='shop';
+  el('to-menu').hidden=type!=='pause' && type!=='over';
+  el('support-info').hidden=type!=='shop' && type!=='help';
   const content=type==='shop'?['Лунная поляна','Постоянная тема игрового поля со звёздным небом и золотым месяцем.','К игре']:type==='help'?['Как играть','Сдвигай падающий гриб влево или вправо. Собери три одинаковых или больше по горизонтали или вертикали. Каждый гриб принесёт 10 очков.\n\nПосле хлопка грибы осядут. Каждое новое совпадение за этот ход увеличит множитель. Оставляй центр поля свободным для следующего гриба.\n\nНа телефоне двигай гриб кнопками или свайпами. Свайп вниз сразу сбросит гриб.','Понятно']:
     type==='over'?['Поляна заполнена','Счёт за партию — '+g.score+'. Рекорд — '+platform.best+'.','Играть ещё']:
-    ['Пауза','Грибы подождут.','Продолжить'];
+    ['Пауза','Продолжи партию или вернись в меню, чтобы начать новую.','Продолжить'];
   el('dialogtitle').textContent=content[0];el('dialogbody').textContent=content[1];el('primary').textContent=content[2];
   if(!el('modal').open) el('modal').showModal();
 }
+function returnToMenu() {
+  if (betweenGames || !['pause','over'].includes(view)) return;
+  el('modal').close();
+  view=''; manualPause=false; previousFrame=0;
+  Object.assign(g,newRound());
+  lastPhase=g.phase;
+  el('notice').textContent='';
+  updateHud();
+  el('start').focus({preventScroll:true});
+}
+el('to-menu').onclick=returnToMenu;
 async function closeDialog() {
   if(betweenGames)return;
   if(view==='over'){
     betweenGames=true;lifecycle();
-    el('primary').disabled=true;el('primary').textContent='Готовим поляну…';
+    el('to-menu').disabled=true;el('primary').disabled=true;el('primary').textContent='Готовим поляну…';
     try {await betweenRounds(()=>!document.hidden&&!vkHidden);}
-    finally {betweenGames=false;lifecycle();el('primary').disabled=false;}
+    finally {betweenGames=false;lifecycle();el('primary').disabled=false;el('to-menu').disabled=false;}
   }
   const was=view;el('modal').close();view='';manualPause=false;previousFrame=0;
   if(was==='over') startRound();
@@ -195,7 +225,6 @@ board.onpointerup=e=>{
   if(Math.abs(dx)>Math.abs(dy))input(dx<0?'left':'right');
   else if(dy>0)input('drop');
 };
-const launch = new URLSearchParams(location.search);
 const isVK = launch.has('sign') && launch.has('vk_app_id') && /^https?:$/.test(location.protocol);
 const initialized = isVK ? platform.initialized : Promise.resolve(false);
 const betweenRounds = interstitials(window.vkBridge,initialized,safeLocal);
@@ -226,7 +255,7 @@ function showShopState(s){
   }else{
     if(s.owned===false && sprites[3].src!==forestSrc)sprites[3].src=forestSrc;
     if(s.stage==='available'){text=s.message||'Одна покупка для всех ваших устройств VK.';label='Купить за '+s.product.price+' '+(s.product.price===1?'голос':'голоса');}
-    else if(s.stage==='pending'){text='Ждём подтверждения оплаты. Можно продолжать игру.';label='Проверить покупку';}
+    else if(s.stage==='pending'){text='Ждём подтверждения оплаты. Можно продолжать игру. Если тема долго не появляется, напиши в поддержку.';label='Проверить покупку';}
     else if(s.stage==='paying'){text='Открыто окно оплаты VK.';b.hidden=true;}
     else if(s.stage==='unsupported'){text='Покупки недоступны в этом клиенте.';b.hidden=true;}
     else if(s.stage==='loading'){text='Проверяем доступ…';b.hidden=true;}

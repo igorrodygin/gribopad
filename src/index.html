@@ -3,9 +3,10 @@
 <title>Грибопад — лесная аркада</title><link rel="icon" href="{{favicon}}">
 <script>{{bridge}}</script><script>{{platform}}
 let safeLocal; try { safeLocal = window.localStorage; } catch {}
+const launch = new URLSearchParams(location.search);
 const platform = connectPlatform(window.vkBridge, safeLocal, n => {
   const best = document.getElementById('best'); if (best) best.textContent = n;
-});
+}, {launch});
 </script><style>{{css}}</style></head><body>
 <div class="shell">
 <header><div class="brand"><span class="brandmark"><img src="{{sprite0}}" alt=""></span>Лесная аркада</div>
@@ -23,14 +24,15 @@ const platform = connectPlatform(window.vkBridge, safeLocal, n => {
 <div class="machinehead"><h2><i></i>Поляна</h2><button id="pause" aria-label="Пауза" title="Пауза" disabled>Ⅱ</button></div>
 <div class="well"><canvas id="board" width="490" height="630" aria-label="Игровое поле, 7 столбцов и 9 рядов. Управляйте стрелками или кнопками под полем." tabindex="0"></canvas>
 <div id="notice" aria-live="polite"></div>
-<div class="start"><button id="start">Играть <span aria-hidden="true">▶</span></button></div></div>
+<div id="guide" role="status" hidden></div>
+<div class="start"><button id="start">Играть <span aria-hidden="true">▶</span></button><a class="support" href="https://github.com/igorrodygin/gribopad/issues" target="_blank" rel="noopener noreferrer">Поддержка</a></div></div>
 <div class="pad"><button data-action="left" aria-label="Гриб влево">←</button><button data-action="drop" class="drop" aria-label="Сбросить гриб"><span>↓</span> Сбросить</button><button data-action="right" aria-label="Гриб вправо">→</button></div>
 </section>
 <aside class="right">
 <section class="next card"><h2>Следующий гриб</h2><div class="preview"><img id="nextimg" alt=""></div><strong id="nextname"></strong></section>
 <section class="controls card"><h2>Управление</h2><div><span><kbd>←</kbd> <kbd>→</kbd></span>Двигать</div><div><kbd>↓</kbd>На клетку вниз</div><div><kbd>пробел</kbd>Сбросить</div><div><kbd>P</kbd>Пауза</div></section>
 </aside></div></main></div>
-<dialog id="modal"><div class="dialogcap"><img src="{{sprite0}}" alt=""></div><h2 id="dialogtitle"></h2><p id="dialogbody"></p><div id="offer" hidden><img src="{{moonpreview}}" alt="Лунный серп и звёзды над поляной"><p id="shopstatus" role="status"></p><button id="buy" hidden></button></div><button id="primary"></button></dialog>
+<dialog id="modal"><div class="dialogcap"><img src="{{sprite0}}" alt=""></div><h2 id="dialogtitle"></h2><p id="dialogbody"></p><div id="offer" hidden><img src="{{moonpreview}}" alt="Лунный серп и звёзды над поляной"><p id="shopstatus" role="status"></p><button id="buy" hidden></button></div><div id="support-info" hidden><a href="https://github.com/igorrodygin/gribopad/issues" target="_blank" rel="noopener noreferrer">Поддержка игры</a><small>Обращения публичны. Описывайте проблему без личных данных и чеков.</small></div><button id="primary"></button><button id="to-menu" hidden>В главное меню</button></dialog>
 <script>const art=[ '{{sprite0}}','{{sprite1}}','{{sprite2}}' ];
 const forestSrc='{{board}}';
 {{commerce}}

@@ -1,6 +1,7 @@
 // Coordinates start at the upper left. A column settles towards the last row.
 const COLS = 7;
 const ROWS = 9;
+const OPENING_COLUMN = 3;
 const randomKind = () => Math.floor(Math.random() * 3);
 const emptyBoard = () => Array.from({length: ROWS}, () => Array(COLS).fill(null));
 
@@ -33,11 +34,11 @@ function settle(board, points) {
 
 function newRound() {
   const board = emptyBoard();
-  // A small clearing with one opening move: drop the first mushroom in the middle.
+  // The opening gap is one column to the right of the first mushroom.
   const floor = [[2, 1], [0], [1, 0], [1], [2, 0], [2], [0, 1, 2]];
   const first = randomKind();
   floor.forEach((column, x) => column.forEach((kind, i) => board[ROWS - 1 - i][x] = (kind + first) % 3));
-  return {board, piece:{x:3, y:0, kind:first}, next:randomKind(), score:0, picked:0,
+  return {board, guiding:true, piece:{x:OPENING_COLUMN - 1, y:0, kind:first}, next:randomKind(), score:0, picked:0,
     phase:'ready', hits:[], chain:0, clock:0};
 }
 
@@ -70,6 +71,10 @@ function resolveBoard(g) {
 }
 function step(g, hardDrop = false) {
   if (g.phase !== 'falling') return;
+  if (g.guiding) {
+    if (!hardDrop || g.piece.x !== OPENING_COLUMN) return;
+    g.guiding = false;
+  }
   if (hardDrop) g.piece.y = landingRow(g);
   if (vacant(g, g.piece.x, g.piece.y + 1)) {
     g.piece.y++;
@@ -79,7 +84,7 @@ function step(g, hardDrop = false) {
   resolveBoard(g);
 }
 function advance(g, dt) {
-  if (!['falling','popping'].includes(g.phase)) return;
+  if (g.guiding || !['falling','popping'].includes(g.phase)) return;
   g.clock += dt;
   if (g.phase === 'popping' && g.clock >= 600) {
     settle(g.board, g.hits);

@@ -14,3 +14,8 @@ dialog{max-width:min(350px,90vw);border:2px solid #667a60;border-radius:16px;pad
 #offer img{width:100%;height:86px;object-fit:cover;image-rendering:pixelated;border:1px solid #68647b;border-radius:7px}
 #shopstatus{font-size:14px;color:var(--sub);margin:10px 0 14px}#buy{display:block;margin:0 auto 13px;padding:9px 16px;border:1px solid #3e5344;border-radius:8px;background:#45634d;color:#fff6df;font-weight:700}
 @media(max-width:640px){.toolbar .toolname{display:none}.toolbar button{min-width:34px;justify-content:center}}
+
+#guide{position:absolute;top:32%;left:8%;right:8%;padding:8px 10px;border-radius:6px;background:#18382fee;color:#ffedb6;text-align:center;font:650 13px/1.4 system-ui;pointer-events:none}
+.start .support{display:table;pointer-events:auto;margin:12px auto 0;color:#fff2ca;background:#1c382f;padding:5px 10px;border-radius:5px;font-size:13px}
+#to-menu{display:block;margin:12px auto 0;border:1px solid var(--border);border-radius:7px;background:var(--paper);padding:8px 14px}
+#support-info{margin:0 auto 16px;font-size:14px}#support-info a{color:var(--ink)}#support-info small{display:block;margin:5px auto;color:var(--sub);line-height:1.4}

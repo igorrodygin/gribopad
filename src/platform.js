@@ -6,15 +6,23 @@ function deadline(promise, ms) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-function connectPlatform(bridge, local, onBest, timeout = 2200) {
+function connectPlatform(bridge, local, onBest, {launch = new URLSearchParams(), timeout = 2200} = {}) {
   const key = 'gribopad_best_v1';
+  const app = launch.get('vk_app_id');
+  const user = launch.get('vk_user_id');
+  const hasVKParams = [...launch.keys()].some(k => k === 'sign' || k.startsWith('vk_'));
+  const scoped = Boolean(launch.get('sign')) && /^[1-9]\d*$/.test(app) && /^[1-9]\d*$/.test(user)
+    && ['vk_app_id','vk_user_id','sign'].every(k => launch.getAll(k).length === 1);
+  // VK Storage already scopes its keys. Only the browser cache needs a namespace.
+  // Incomplete launch data uses memory. Guest scores stay on this device.
+  const localKey = scoped ? key + '_' + app + '_' + user : hasVKParams ? null : key;
   const valid = n => Number.isSafeInteger(n) && n >= 0;
   let best = 0, remote = 0, writable = false, saving = false;
-  try { const n = Number(local?.getItem(key)); if (valid(n)) best = n; } catch {}
+  try { const n = localKey ? Number(local?.getItem(localKey)) : 0; if (valid(n)) best = n; } catch {}
   function remember(n) {
     if (!valid(n) || n <= best) return;
     best = n;
-    try { local?.setItem(key, String(best)); } catch {}
+    try { if (localKey) local?.setItem(localKey, String(best)); } catch {}
     onBest(best);
   }
   async function flush() {
@@ -37,7 +45,7 @@ function connectPlatform(bridge, local, onBest, timeout = 2200) {
   })();
   const ready = (async () => {
     try {
-      if (!await initialized) return 'local';
+      if (!await initialized || !scoped) return 'local';
       if (!await deadline(bridge.supportsAsync('VKWebAppStorageGet'), timeout)) return 'local';
       const data = await deadline(bridge.send('VKWebAppStorageGet', {keys:[key]}), timeout);
       const entry = data.keys.find(item => item.key === key);
