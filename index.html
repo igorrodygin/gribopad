@@ -520,7 +520,7 @@ function transition() {
     el('notice').textContent=label+'  +'+g.hits.length*10*g.chain;
     chime(g.chain);platform.record(g.score);
   } else el('notice').textContent='';
-  if(g.phase==='over') showDialog('over');
+  if(g.phase==='over') void showRoundResult();
   updateHud();lastPhase=g.phase;
 }
 function drawFrame(t) {
@@ -577,14 +577,23 @@ function returnToMenu() {
   el('start').focus({preventScroll:true});
 }
 el('to-menu').onclick=returnToMenu;
-async function closeDialog() {
-  if(betweenGames)return;
-  if(view==='over'){
-    betweenGames=true;lifecycle();
-    el('to-menu').disabled=true;el('primary').disabled=true;el('primary').textContent='Готовим поляну…';
-    try {await betweenRounds(()=>!document.hidden&&!vkHidden);}
-    finally {betweenGames=false;lifecycle();el('primary').disabled=false;el('to-menu').disabled=false;}
+async function showRoundResult() {
+  betweenGames=true;
+  lifecycle();
+  showDialog('over');
+  el('to-menu').disabled=true;
+  el('primary').disabled=true;
+  try {
+    await betweenRounds(()=>!document.hidden && !vkHidden && view==='over');
+  } finally {
+    betweenGames=false;
+    lifecycle();
+    el('primary').disabled=false;
+    el('to-menu').disabled=false;
   }
+}
+function closeDialog() {
+  if(betweenGames)return;
   const was=view;el('modal').close();view='';manualPause=false;previousFrame=0;
   if(was==='over') startRound();
 }
