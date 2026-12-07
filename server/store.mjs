@@ -59,15 +59,21 @@ export function openStore({file,app,secret,mode,okKey,okSecret}) {
     const signed=Object.keys(p).filter(k=>k!=='sig').sort().map(k=>k+'='+p[k]).join('');
     if(!equal(p.sig,createHash('md5').update(signed+secret).digest('hex')))return err(10,'Invalid signature');
     const suffix=mode==='test'?'_test':'';
-    if(p.app_id!==app||!/^5\.\d+$/.test(p.version ?? '') || Number(p.version.split('.')[1]) < 132||!positive(p.receiver_id)||!positive(p.user_id)||
-      p.user_id!==p.receiver_id||!positive(p.order_id))return err(11,'Invalid order');
+    if (p.app_id!==app) return err(11,'Invalid application');
+    // VK omits version in the legacy notification format.
+    if (p.version!==undefined && !/^5\.\d+$/.test(p.version)) return err(11,'Invalid version');
+    if (p.site && !['VK','OK'].includes(p.site)) return err(11,'Unexpected platform');
     if(p.item!==(p.site==='OK' ? okProduct.item_id : product.item_id))return err(20,'Unknown product');
     let transaction=false;
     try{
-      if(p.notification_type==='get_item'+suffix) {
+      if (p.notification_type==='get_item' || p.notification_type==='get_item_test') {
         if(p.site==='OK') return okKey && okSecret ? {response:{...okProduct,expiration:600}} : err(2,'OK payments unavailable',false);
-        return active(p.receiver_id)?err(21,'Already owned'):{response:{...product,expiration:600}};
+        const sameMode = p.notification_type==='get_item'+suffix;
+        return sameMode && positive(p.receiver_id) && active(p.receiver_id)
+          ? err(21,'Already owned') : {response:{...product,expiration:600}};
       }
+      if (!positive(p.receiver_id) || !positive(p.user_id) || p.user_id!==p.receiver_id || !positive(p.order_id))
+        return err(11,'Invalid order');
       if(p.site && p.site!=='VK')return err(11,'Unexpected platform');
       if(p.notification_type!=='order_status_change'+suffix||!['chargeable','refunded'].includes(p.status)||
         !p.item_id||p.item_price!==String(product.price)||Number(p.item_discount??0)!==0)return err(11,'Invalid purchase');
