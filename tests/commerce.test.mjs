@@ -17,6 +17,7 @@ const launch=createLaunchQuery(params,secret);
 const base={notification_type:'order_status_change_test',app_id:'123',version:'5.132',user_id:'456',receiver_id:'456',order_id:'873',item:'moon_glade',item_id:'517',item_price:'3',status:'chargeable'};
 function signed(changes={}){
   const p={...base,...changes};
+  for(const key of Object.keys(p)) if(p[key]===undefined) delete p[key];
   const sig=createHash('md5').update(Object.keys(p).sort().map(k=>k+'='+p[k]).join('')+secret).digest('hex');
   return new URLSearchParams({...p,sig}).toString();
 }
@@ -141,4 +142,20 @@ test('OK signed launch, shared catalog, separate payment confirmation and retry'
   assert.equal(s.shop(launch).body.owned,false);
   const reopened=openStore(settings);
   try{assert.ok(reopened.shop(okLaunch).body.background);}finally{reopened.close();}
+});
+
+test('Versionless VK catalog retries and test confirmation',t=>{
+  const {store}=fixture(t);
+  const catalog={version:undefined,receiver_id:undefined,user_id:undefined,order_id:'2363479'};
+  for(const notification_type of ['get_item_test','get_item']){
+    assert.equal(store.callback(signed({...catalog,notification_type})).response.price,3);
+    assert.equal(store.shop(launch).body.owned,false);
+  }
+  const order={version:undefined,order_id:'2363479'};
+  assert.ok(store.callback(signed({...order,notification_type:'order_status_change'})).error);
+  assert.ok(store.callback(signed({...order,receiver_id:undefined})).error);
+  const receipt=store.callback(signed(order));
+  assert.equal(receipt.response.order_id,2363479);
+  assert.deepEqual(store.callback(signed(order)),receipt);
+  assert.equal(store.shop(launch).body.owned,true);
 });
