@@ -172,7 +172,7 @@ function showDialog(type) {
   el('offer').hidden=type!=='shop';
   el('to-menu').hidden=type!=='pause' && type!=='over';
   el('support-info').hidden=type!=='shop' && type!=='help';
-  const content=type==='shop'?['Лунная поляна','Постоянная тема игрового поля со звёздным небом и золотым месяцем.','К игре']:type==='help'?['Как играть','Сдвигай падающий гриб влево или вправо. Собери три одинаковых или больше по горизонтали или вертикали. Каждый гриб принесёт 10 очков.\n\nПосле хлопка грибы осядут. Каждое новое совпадение за этот ход увеличит множитель. Оставляй центр поля свободным для следующего гриба.\n\nНа телефоне двигай гриб кнопками или свайпами. Свайп вниз сразу сбросит гриб.','Понятно']:
+  const content=type==='shop'?['Магазин','«Лунная поляна» — постоянная тема игрового поля со звёздным небом и золотым месяцем.','К игре']:type==='help'?['Как играть','Сдвигай падающий гриб влево или вправо. Собери три одинаковых или больше по горизонтали или вертикали. Каждый гриб принесёт 10 очков.\n\nПосле хлопка грибы осядут. Каждое новое совпадение за этот ход увеличит множитель. Оставляй центр поля свободным для следующего гриба.\n\nНа телефоне двигай гриб кнопками или свайпами. Свайп вниз сразу сбросит гриб.','Понятно']:
     type==='over'?['Поляна заполнена','Счёт за партию — '+g.score+'. Рекорд — '+platform.best+'.','Играть ещё']:
     ['Пауза','Продолжи партию или вернись в меню, чтобы начать новую.','Продолжить'];
   el('dialogtitle').textContent=content[0];el('dialogbody').textContent=content[1];el('primary').textContent=content[2];
@@ -238,7 +238,7 @@ const isVK = launch.has('sign') && launch.has('vk_app_id') && /^https?:$/.test(l
 const initialized = isVK ? platform.initialized : Promise.resolve(false);
 const betweenRounds = interstitials(window.vkBridge,initialized,safeLocal);
 let dayPreference;
-const theme = themeShop({
+const shopOptions = {
   bridge:window.vkBridge,initialized,local:safeLocal,
   canPay:()=>launch.get('vk_client')==='ok' || !/iphone|ipad|ios/i.test(launch.get('vk_platform')||''),
   async load(orderId){
@@ -248,8 +248,22 @@ const theme = themeShop({
     if(!res.ok)throw Error('shop');
     return res.json();
   },
-  onChange:showShopState
-});
+};
+const theme = themeShop({...shopOptions,onChange:showShopState});
+const bouquets = themeShop({...shopOptions,repeatable:true,onChange:showBouquets});
+function showBouquets(s){
+  const button=el('buy-bouquet');
+  const count=el('bouquet-count');
+  count.textContent=Number.isInteger(s.bouquetCount)?'В коллекции: '+s.bouquetCount:'';
+  button.hidden=!['available','pending','paying','offline'].includes(s.stage) || !isVK;
+  button.disabled=s.stage==='paying';
+  if(s.stage==='available'){
+    button.textContent='Купить букет за '+s.bouquet.price+(s.site==='OK'?' ОКа':' голоса');
+    if(s.message)count.textContent+=' · '+s.message;
+  }else if(s.stage==='pending')button.textContent='Проверить покупку букета';
+  else if(s.stage==='paying')button.textContent='Открыто окно оплаты…';
+  else button.textContent='Обновить коллекцию';
+}
 function showShopState(s){
   const b=el('buy');b.hidden=false;b.disabled=false;
   let text='',label='';
@@ -274,10 +288,20 @@ function showShopState(s){
   el('shopstatus').textContent=text;b.textContent=label;
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden && isVK)theme.refresh();});
-el('shop').onclick=()=>{showDialog('shop');showShopState(theme.state());theme.refresh();};
+el('shop').onclick=()=>{showDialog('shop');showShopState(theme.state());showBouquets(bouquets.state());theme.refresh();bouquets.refresh();};
+let purchaseInProgress=false;
+async function buyFrom(shop){
+  if(purchaseInProgress)return;
+  purchaseInProgress=true;
+  try{await shop.purchase();}finally{purchaseInProgress=false;}
+}
+el('buy-bouquet').onclick=()=>{
+  if(bouquets.state().stage==='available')buyFrom(bouquets);
+  else bouquets.refresh(true);
+};
 el('buy').onclick=()=>{
   const s=theme.state();
-  if(s.stage==='available')theme.purchase();
+  if(s.stage==='available')buyFrom(theme);
   else if(s.stage==='owned'){
     dayPreference=sprites[3].src!==forestSrc;
     try{safeLocal?.setItem('gribopad_day_'+s.user,dayPreference?'1':'0');}catch{}

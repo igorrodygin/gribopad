@@ -25,23 +25,43 @@ function interstitials(bridge, initialized, local, now = Date.now) {
 }
 
 // Only the authenticated shop response can supply a purchased background.
-function themeShop({bridge, initialized, load, local, canPay, onChange, wait=ms=>new Promise(r=>setTimeout(r,ms))}) {
+function themeShop({bridge, initialized, load, local, canPay, onChange, repeatable=false, wait=ms=>new Promise(r=>setTimeout(r,ms))}) {
   let state={stage:'loading',owned:false}, identity='',pending='',busy=false;
+  let beforePurchase=null;
   const publish = patch => {state={...state,...patch};onChange(state);};
   function setPending(id) {
     pending=id;
+    if(repeatable){
+      beforePurchase=id ? state.bouquetCount : null;
+      try{
+        if(id)local?.setItem(identity+'_before',String(beforePurchase));
+        else local?.removeItem(identity+'_before');
+      }catch{}
+    }
     try {if(id)local?.setItem(identity,id);else local?.removeItem(identity);}catch{}
   }
   async function read() {
     const data=await load(pending);
-    const key='gribopad_theme_order_'+data.mode+'_'+data.user;
+    const key=(repeatable?'gribopad_bouquet_order_':'gribopad_theme_order_')+data.mode+'_'+data.user;
     if(identity!==key){
       identity=key;pending='';
       try {pending=local?.getItem(key)||'';}catch{}
-      if(pending)return read();
+      if(pending){
+        if(repeatable){
+          beforePurchase=null;
+          try{
+            const saved=local?.getItem(key+'_before');
+            if(saved!=null && /^\d+$/.test(saved))beforePurchase=Number(saved);
+          }catch{}
+        }
+        return read();
+      }
     }
-    if(data.owned || data.orderStatus==='refunded')setPending('');
-    const stage=data.owned?'owned':pending?'pending':data.paymentsEnabled!==false && canPay() && await deadline(bridge.supportsAsync('VKWebAppShowOrderBox'),2000)?'available':'unsupported';
+    if(repeatable){
+      if (pending && (data.site==='OK' || pending==='unknown') && beforePurchase!==null && data.bouquetCount>beforePurchase) setPending('');
+      if (data.orderSku===data.bouquet.item_id && ['chargeable','refunded'].includes(data.orderStatus)) setPending('');
+    }else if(data.owned || data.orderStatus==='refunded')setPending('');
+    const stage=!repeatable && data.owned?'owned':pending?'pending':data.paymentsEnabled!==false && canPay() && await deadline(bridge.supportsAsync('VKWebAppShowOrderBox'),2000)?'available':'unsupported';
     publish({...data,stage});
   }
   async function refresh(manualCheck = false) {
@@ -51,7 +71,7 @@ function themeShop({bridge, initialized, load, local, canPay, onChange, wait=ms=
       if(!await initialized)throw Error();await read();
       // A form timeout may leave no order ID. A fresh server check permits
       // another explicit attempt; the database allows only one active purchase.
-      if(manualCheck && pending==='unknown' && !state.owned){
+      if(manualCheck && pending==='unknown' && (repeatable || !state.owned)){
         setPending('');await read();
       }
     }
@@ -68,7 +88,7 @@ function themeShop({bridge, initialized, load, local, canPay, onChange, wait=ms=
       publish({stage:'paying'});
       let result;
       try {
-        result=await deadline(bridge.send('VKWebAppShowOrderBox',{type:'item',item:state.product.item_id}),120000);
+        result=await deadline(bridge.send('VKWebAppShowOrderBox',{type:'item',item:(repeatable ? state.bouquet : state.product).item_id}),120000);
       }catch(e){
         if(e?.message==='timeout'){setPending('unknown');publish({stage:'pending'});return;}
         try{await read();}catch{publish({stage:'offline'});}

@@ -10,7 +10,7 @@ const platform = connectPlatform(window.vkBridge, safeLocal, n => {
 </script><style>{{css}}</style></head><body>
 <div class="shell">
 <header><div class="brand"><span class="brandmark"><img src="{{sprite0}}" alt=""></span>Лесная аркада</div>
-<div class="toolbar"><button id="shop" aria-label="Магазин тем">☾ <span>Темы</span></button><button id="help" aria-label="Правила"><span aria-hidden="true">?</span><span class="toolname">Правила</span></button><button id="sound" aria-pressed="true" aria-label="Выключить звук"><span id="soundmark" aria-hidden="true">♫</span><span class="toolname" id="soundlabel">Звук вкл.</span></button></div></header>
+<div class="toolbar"><button id="shop" aria-label="Магазин">☾ <span>Магазин</span></button><button id="help" aria-label="Правила"><span aria-hidden="true">?</span><span class="toolname">Правила</span></button><button id="sound" aria-pressed="true" aria-label="Выключить звук"><span id="soundmark" aria-hidden="true">♫</span><span class="toolname" id="soundlabel">Звук вкл.</span></button></div></header>
 <main>
 <section class="hero"><div class="hero-copy"><h1>Грибопад</h1><p>Собирай одинаковые грибы по три в ряд.</p></div></section>
 <div class="layout">
@@ -32,7 +32,7 @@ const platform = connectPlatform(window.vkBridge, safeLocal, n => {
 <section class="next card"><h2>Следующий гриб</h2><div class="preview"><img id="nextimg" alt=""></div><strong id="nextname"></strong></section>
 <section class="controls card"><h2>Управление</h2><div><span><kbd>←</kbd> <kbd>→</kbd></span>Двигать</div><div><kbd>↓</kbd>На клетку вниз</div><div><kbd>пробел</kbd>Сбросить</div><div><kbd>P</kbd>Пауза</div></section>
 </aside></div></main></div>
-<dialog id="modal"><div class="dialogcap"><img src="{{sprite0}}" alt=""></div><h2 id="dialogtitle"></h2><p id="dialogbody"></p><div id="offer" hidden><img src="{{moonpreview}}" alt="Лунный серп и звёзды над поляной"><p id="shopstatus" role="status"></p><button id="buy" hidden></button></div><div id="support-info" hidden><a href="https://github.com/igorrodygin/gribopad/issues" target="_blank" rel="noopener noreferrer">Поддержка игры</a><small>Обращения публичны. Описывайте проблему без личных данных и чеков.</small></div><button id="primary"></button><button id="to-menu" hidden>В главное меню</button></dialog>
+<dialog id="modal"><div class="dialogcap"><img src="{{sprite0}}" alt=""></div><h2 id="dialogtitle"></h2><p id="dialogbody"></p><div id="offer" hidden><img src="{{moonpreview}}" alt="Лунный серп и звёзды над поляной"><p id="shopstatus" role="status"></p><button id="buy" hidden></button><h3>Грибные букеты</h3><p id="bouquet-count" aria-live="polite"></p><button id="buy-bouquet" hidden></button></div><div id="support-info" hidden><a href="https://github.com/igorrodygin/gribopad/issues" target="_blank" rel="noopener noreferrer">Поддержка игры</a><small>Обращения публичны. Описывайте проблему без личных данных и чеков.</small></div><button id="primary"></button><button id="to-menu" hidden>В главное меню</button></dialog>
 <script>const art=[ '{{sprite0}}','{{sprite1}}','{{sprite2}}' ];
 const forestSrc='{{board}}';
 {{commerce}}

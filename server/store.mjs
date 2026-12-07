@@ -3,6 +3,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 
 const product = {item_id:'moon_glade',title:'Тема «Лунная поляна»',price:3};
+const bouquet = {item_id:'mushroom_bouquet',title:'Грибной букет в коллекцию',price:3};
 const positive = value => /^[1-9]\d{0,14}$/.test(value ?? '');
 const err = (error_code,error_msg,critical=true) => ({error:{error_code,error_msg,critical}});
 function unique(raw) {
@@ -35,13 +36,32 @@ export function openStore({file,app,secret,mode,okKey,okSecret}) {
     CREATE TABLE IF NOT EXISTS vk_orders(id INTEGER PRIMARY KEY, app TEXT, mode TEXT, vk_order TEXT,
       recipient TEXT, payer TEXT, sku TEXT, vk_item TEXT, price INTEGER, status TEXT,
       UNIQUE(app,mode,vk_order));
-    CREATE UNIQUE INDEX IF NOT EXISTS vk_owned ON vk_orders(app,mode,recipient,sku) WHERE status='chargeable';`);
-  db.exec(`CREATE TABLE IF NOT EXISTS ok_payments (
-    app TEXT NOT NULL, application_key TEXT NOT NULL, transaction_id TEXT NOT NULL,
-    mode TEXT NOT NULL, uid TEXT NOT NULL, sku TEXT NOT NULL, amount INTEGER NOT NULL,
-    PRIMARY KEY(application_key,transaction_id), UNIQUE(app,mode,uid,sku)
-  )`);
+    `);
+  // Replace the old per-SKU ownership limits without changing existing order IDs.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (db.prepare('PRAGMA user_version').get().user_version===0) {
+      db.exec(`DROP INDEX IF EXISTS vk_owned;
+        CREATE UNIQUE INDEX vk_owned ON vk_orders(app,mode,recipient,sku)
+          WHERE status='chargeable' AND sku='moon_glade';
+        CREATE TABLE ok_payments_v2 (
+          app TEXT NOT NULL, application_key TEXT NOT NULL, transaction_id TEXT NOT NULL,
+          mode TEXT NOT NULL, uid TEXT NOT NULL, sku TEXT NOT NULL, amount INTEGER NOT NULL,
+          PRIMARY KEY(application_key,transaction_id))`);
+      if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ok_payments'").get()) {
+        db.exec('INSERT INTO ok_payments_v2 SELECT app,application_key,transaction_id,mode,uid,sku,amount FROM ok_payments; DROP TABLE ok_payments');
+      }
+      db.exec(`ALTER TABLE ok_payments_v2 RENAME TO ok_payments;
+        CREATE UNIQUE INDEX ok_owned ON ok_payments(app,mode,uid,sku) WHERE sku IN ('moon_glade_ok_live','moon_glade_ok_test');
+        PRAGMA user_version=1`);
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
   const okProduct = {...product,item_id:'moon_glade_ok_'+mode,price:3};
+  const okBouquet = {...bouquet,item_id:'mushroom_bouquet_ok_'+mode};
   const okOwned = uid => db.prepare('SELECT 1 FROM ok_payments WHERE app=? AND mode=? AND uid=? AND sku=?')
     .get(app,mode,uid,okProduct.item_id);
   const night='data:image/png;base64,'+readFileSync(new URL('./moon.png',import.meta.url)).toString('base64');
@@ -51,8 +71,12 @@ export function openStore({file,app,secret,mode,okKey,okSecret}) {
     if (!user) return {status:401,body:{message:'Снова откройте игру из VK.'}};
     const isOK = user.startsWith('ok:');
     const owned=Boolean(isOK ? okOwned(user.slice(3)) : active(user));
-    const order=!isOK && positive(orderId)?db.prepare('SELECT status FROM vk_orders WHERE app=? AND mode=? AND recipient=? AND vk_order=?').get(app,mode,user,orderId):null;
-    return {status:200,body:{user,mode,product:isOK ? okProduct : product,site:isOK ? 'OK' : 'VK',paymentsEnabled:!isOK || Boolean(okKey && okSecret),owned,background:owned?night:null,orderStatus:order?.status??null}};
+    const bouquetCount=isOK
+      ? db.prepare('SELECT COUNT(*) AS n FROM ok_payments WHERE app=? AND mode=? AND uid=? AND sku=?').get(app,mode,user.slice(3),okBouquet.item_id).n
+      : db.prepare("SELECT COUNT(*) AS n FROM vk_orders WHERE app=? AND mode=? AND recipient=? AND sku=? AND status='chargeable'").get(app,mode,user,bouquet.item_id).n;
+    const okOrder=isOK && typeof orderId==='string' && db.prepare('SELECT sku FROM ok_payments WHERE app=? AND mode=? AND uid=? AND transaction_id=?').get(app,mode,user.slice(3),orderId);
+    const order=!isOK && positive(orderId)?db.prepare('SELECT status,sku FROM vk_orders WHERE app=? AND mode=? AND recipient=? AND vk_order=?').get(app,mode,user,orderId):null;
+    return {status:200,body:{user,mode,bouquet:isOK ? okBouquet : bouquet,bouquetCount,product:isOK ? okProduct : product,site:isOK ? 'OK' : 'VK',paymentsEnabled:!isOK || Boolean(okKey && okSecret),owned,background:owned?night:null,orderSku:order?.sku??okOrder?.sku??null,orderStatus:order?.status??(okOrder?'chargeable':null)}};
   }
   function callback(raw) {
     let p;try{p=unique(raw);}catch{return err(11,'Invalid fields');}
@@ -63,30 +87,32 @@ export function openStore({file,app,secret,mode,okKey,okSecret}) {
     // VK omits version in the legacy notification format.
     if (p.version!==undefined && !/^5\.\d+$/.test(p.version)) return err(11,'Invalid version');
     if (p.site && !['VK','OK'].includes(p.site)) return err(11,'Unexpected platform');
-    if(p.item!==(p.site==='OK' ? okProduct.item_id : product.item_id))return err(20,'Unknown product');
+    const catalog=p.site==='OK' ? [okProduct,okBouquet] : [product,bouquet];
+    const item=catalog.find(entry=>entry.item_id===p.item);
+    if(!item)return err(20,'Unknown product');
     let transaction=false;
     try{
       if (p.notification_type==='get_item' || p.notification_type==='get_item_test') {
-        if(p.site==='OK') return okKey && okSecret ? {response:{...okProduct,expiration:600}} : err(2,'OK payments unavailable',false);
+        if(p.site==='OK') return okKey && okSecret ? {response:{...item,expiration:600}} : err(2,'OK payments unavailable',false);
         const sameMode = p.notification_type==='get_item'+suffix;
-        return sameMode && positive(p.receiver_id) && active(p.receiver_id)
-          ? err(21,'Already owned') : {response:{...product,expiration:600}};
+        return item===product && sameMode && positive(p.receiver_id) && active(p.receiver_id)
+          ? err(21,'Already owned') : {response:{...item,expiration:600}};
       }
       if (!positive(p.receiver_id) || !positive(p.user_id) || p.user_id!==p.receiver_id || !positive(p.order_id))
         return err(11,'Invalid order');
       if(p.site && p.site!=='VK')return err(11,'Unexpected platform');
       if(p.notification_type!=='order_status_change'+suffix||!['chargeable','refunded'].includes(p.status)||
-        !p.item_id||p.item_price!==String(product.price)||Number(p.item_discount??0)!==0)return err(11,'Invalid purchase');
+        !p.item_id||p.item_price!==String(item.price)||Number(p.item_discount??0)!==0)return err(11,'Invalid purchase');
       db.exec('BEGIN IMMEDIATE');transaction=true;
       const old=db.prepare('SELECT * FROM vk_orders WHERE app=? AND mode=? AND vk_order=?').get(app,mode,p.order_id);
       if(old&&(old.recipient!==p.receiver_id||old.payer!==p.user_id||old.vk_item!==p.item_id||old.sku!==p.item)) {
         db.exec('ROLLBACK');return err(11,'Conflicting order');
       }
-      if(!old&&p.status==='chargeable'&&active(p.receiver_id)){db.exec('ROLLBACK');return err(21,'Already owned');}
+      if(item===product&&!old&&p.status==='chargeable'&&active(p.receiver_id)){db.exec('ROLLBACK');return err(21,'Already owned');}
       let id=old?.id;
       if(!old) {
         id=db.prepare('INSERT INTO vk_orders(app,mode,vk_order,recipient,payer,sku,vk_item,price,status) VALUES (?,?,?,?,?,?,?,?,?)')
-          .run(app,mode,p.order_id,p.receiver_id,p.user_id,p.item,p.item_id,product.price,p.status).lastInsertRowid;
+          .run(app,mode,p.order_id,p.receiver_id,p.user_id,p.item,p.item_id,item.price,p.status).lastInsertRowid;
       } else if(p.status==='refunded'&&old.status!=='refunded'){
         db.prepare("UPDATE vk_orders SET status='refunded' WHERE id=?").run(id);
       }
@@ -103,10 +129,11 @@ export function openStore({file,app,secret,mode,okKey,okSecret}) {
     let p;
     try { p=unique(raw); } catch { return invalid; }
     const signed=Object.keys(p).filter(k=>k!=='sig').sort().map(k=>k+'='+p[k]).join('');
+    const item=[okProduct,okBouquet].find(entry=>entry.item_id===p.product_code);
     if (!equal(p.sig,createHash('md5').update(signed+okSecret).digest('hex')) ||
         p.application_key!==okKey || p.method!=='callbacks.payment' || !positive(p.uid) ||
-        !p.transaction_id || p.transaction_id.length>128 || p.product_code!==okProduct.item_id ||
-        p.amount!==String(okProduct.price)) return invalid;
+        !p.transaction_id || p.transaction_id.length>128 || !item ||
+        p.amount!==String(item.price)) return invalid;
     if (p.extra_attributes) {
       try {
         const extra=JSON.parse(p.extra_attributes);
@@ -118,12 +145,12 @@ export function openStore({file,app,secret,mode,okKey,okSecret}) {
       const old=db.prepare('SELECT * FROM ok_payments WHERE application_key=? AND transaction_id=?').get(okKey,p.transaction_id);
       if (old) {
         db.exec('COMMIT');
-        const same = old.app===app && old.mode===mode && old.uid===p.uid && old.sku===p.product_code && old.amount===okProduct.price;
+        const same = old.app===app && old.mode===mode && old.uid===p.uid && old.sku===p.product_code && old.amount===item.price;
         return same ? true : invalid;
       }
-      if (okOwned(p.uid)) {db.exec('ROLLBACK');return invalid;}
+      if (item===okProduct && okOwned(p.uid)) {db.exec('ROLLBACK');return invalid;}
       db.prepare('INSERT INTO ok_payments(app,application_key,transaction_id,mode,uid,sku,amount) VALUES (?,?,?,?,?,?,?)')
-        .run(app,okKey,p.transaction_id,mode,p.uid,p.product_code,okProduct.price);
+        .run(app,okKey,p.transaction_id,mode,p.uid,p.product_code,item.price);
       db.exec('COMMIT');
       return true;
     } catch {

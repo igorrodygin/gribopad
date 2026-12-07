@@ -139,6 +139,15 @@ test('OK signed launch, shared catalog, separate payment confirmation and retry'
   assert.equal(s.okPayment(payment()),true);
   assert.equal(s.okPayment(payment({uid:'987'})).error_code,1001);
   assert.equal(s.okPayment(payment({transaction_id:'other'})).error_code,1001);
+  const code=offer.bouquet.item_id;
+  for(const transaction_id of ['9101','9102']){
+    const body=payment({product_code:code,transaction_id});
+    assert.equal(s.okPayment(body),true);
+    assert.equal(s.okPayment(body),true);
+  }
+  assert.equal(s.shop(okLaunch,'9102').body.orderSku,code);
+  assert.equal(s.shop(okLaunch).body.bouquetCount,2);
+  assert.equal(s.shop(launch).body.bouquetCount,0);
   assert.equal(s.shop(launch).body.owned,false);
   const reopened=openStore(settings);
   try{assert.ok(reopened.shop(okLaunch).body.background);}finally{reopened.close();}
@@ -158,4 +167,52 @@ test('Versionless VK catalog retries and test confirmation',t=>{
   assert.equal(receipt.response.order_id,2363479);
   assert.deepEqual(store.callback(signed(order)),receipt);
   assert.equal(store.shop(launch).body.owned,true);
+});
+
+test('Bouquets accumulate independently of the permanent theme and refunds remove one',async t=>{
+  const {store,opts}=fixture(t);
+  store.callback(signed());
+  const counts=()=>store.shop(launch).body.bouquetCount;
+  const order=id=>signed({item:'mushroom_bouquet',order_id:id});
+  let next=900;
+  const ui=themeShop({bridge:{supportsAsync:async()=>true,send:async(_method,p)=>{
+    assert.equal(p.item,'mushroom_bouquet');
+    const id=String(++next);
+    const result=store.callback(order(id));
+    assert.deepEqual(store.callback(order(id)),result);
+    return {success:true,order_id:id};
+  }},repeatable:true,initialized:true,canPay:()=>true,onChange:()=>{},load:async id=>store.shop(launch,id).body});
+  await ui.refresh();
+  for(const n of [1,2]){
+    await ui.purchase();
+    assert.equal(ui.state().stage,'available');
+    assert.equal(counts(),n);
+  }
+  store.callback(signed({item:'mushroom_bouquet',order_id:'901',status:'refunded'}));
+  const reopened=openStore(opts);
+  try{
+    assert.equal(reopened.shop(launch).body.bouquetCount,1);
+    assert.equal(reopened.shop(launch).body.owned,true);
+  }finally{reopened.close();}
+});
+
+test('Upgrading an existing database preserves VK and OK theme purchases',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'old-shop-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const file=join(dir,'db');
+  const old=new DatabaseSync(file);
+  old.exec(`CREATE TABLE vk_orders(id INTEGER PRIMARY KEY,app TEXT,mode TEXT,vk_order TEXT,recipient TEXT,payer TEXT,sku TEXT,vk_item TEXT,price INTEGER,status TEXT, UNIQUE(app,mode,vk_order));
+    CREATE UNIQUE INDEX vk_owned ON vk_orders(app,mode,recipient,sku) WHERE status='chargeable';
+    CREATE TABLE ok_payments(app TEXT,application_key TEXT,transaction_id TEXT,mode TEXT,uid TEXT,sku TEXT,amount INTEGER,PRIMARY KEY(application_key,transaction_id),UNIQUE(app,mode,uid,sku));
+    INSERT INTO vk_orders VALUES(7,'123','test','873','456','456','moon_glade','517',3,'chargeable');
+    INSERT INTO ok_payments VALUES('123','public-key','123456','test','456','moon_glade_ok_test',3);`);
+  old.close();
+  const upgraded=openStore({...config,file});
+  try{
+    assert.equal(upgraded.shop(launch).body.owned,true);
+    assert.equal(upgraded.callback(signed()).response.app_order_id,7);
+    const ok=createLaunchQuery({...params,vk_client:'ok',vk_ok_user_id:'456'},secret);
+    assert.equal(upgraded.shop(ok).body.owned,true);
+    assert.equal(upgraded.shop(ok).body.bouquetCount,0);
+  }finally{upgraded.close();}
 });
