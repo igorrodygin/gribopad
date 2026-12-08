@@ -23,7 +23,10 @@ function owner(query,secret,app) {
   const fields=Object.keys(p).filter(k=>k.startsWith('vk_')).sort();
   const canonical=fields.map(k=>encodeURIComponent(k)+'='+encodeURIComponent(p[k])).join('&');
   const signature=createHmac('sha256',secret).update(canonical).digest('base64url');
-  const age=Date.now()/1000-Number(p.vk_ts);
+  // OK also sends Unix milliseconds. Keep the original string in the signed data.
+  const isMilliseconds=p.vk_client==='ok' && /^\d{13}$/.test(p.vk_ts);
+  const issuedSeconds=Number(p.vk_ts)/(isMilliseconds ? 1000 : 1);
+  const age=Date.now()/1000-issuedSeconds;
   if (!equal(p.sign,signature)||p.vk_app_id!==app||!positive(p.vk_user_id)||
       !positive(p.vk_ts)||age>7200||age< -60) return null;
   if (p.vk_client === 'ok') return positive(p.vk_ok_user_id) ? 'ok:' + p.vk_ok_user_id : null;
