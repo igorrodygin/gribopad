@@ -251,7 +251,40 @@ const shopOptions = {
 };
 const theme = themeShop({...shopOptions,onChange:showShopState});
 const bouquets = themeShop({...shopOptions,repeatable:true,onChange:showBouquets});
+let collectionSize=0, bouquetPage=0;
+function drawBouquets(){
+  const gallery=el('bouquet-gallery');
+  gallery.replaceChildren();
+  const pages=Math.ceil(collectionSize/2);
+  bouquetPage=Math.max(0,Math.min(bouquetPage,pages-1));
+  for(let i=bouquetPage*2;i<Math.min(collectionSize,bouquetPage*2+2);i++){
+    const card=document.createElement('figure');
+    card.className='bouquet-card palette-'+(i%3);
+    const illustration=document.createElement('div');
+    illustration.className='bouquet-art';
+    illustration.setAttribute('aria-hidden','true');
+    for(let j=0;j<3;j++){
+      const mushroom=document.createElement('img');
+      mushroom.src=art[(i+j)%3];mushroom.alt='';
+      illustration.append(mushroom);
+    }
+    const caption=document.createElement('figcaption');
+    caption.textContent='Букет № '+(i+1);
+    card.append(illustration,caption);gallery.append(card);
+  }
+  el('bouquet-pages').hidden=pages<=1;
+  el('bouquet-prev').disabled=bouquetPage===0;
+  el('bouquet-next').disabled=bouquetPage+1>=pages;
+  el('bouquet-page').textContent=(bouquetPage+1)+' / '+pages;
+}
+el('bouquet-prev').onclick=()=>{bouquetPage--;drawBouquets();};
+el('bouquet-next').onclick=()=>{bouquetPage++;drawBouquets();};
 function showBouquets(s){
+  const size=Number.isSafeInteger(s.bouquetCount)?s.bouquetCount:0;
+  if(collectionSize!==size){
+    if(collectionSize && size>collectionSize)bouquetPage=Math.floor((size-1)/2);
+    collectionSize=size;drawBouquets();
+  }
   const button=el('buy-bouquet');
   const count=el('bouquet-count');
   count.textContent=Number.isInteger(s.bouquetCount)?'В коллекции: '+s.bouquetCount:'';
