@@ -39,7 +39,7 @@ createServer(async(req,res)=>{
   };
   try{
     if(req.method==='GET' && path==='/ok/payments'){
-      const query = req.url.split('?')[1] || '';
+      const query = req.url.slice(path.length + 1);
       if (trace) payload = paymentFields(new URLSearchParams(query));
       const result=store.okPayment(query);
       if(result!==true)res.setHeader('Invocation-error',String(result.error_code));
