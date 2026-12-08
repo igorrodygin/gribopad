@@ -130,21 +130,27 @@ export function openStore({file,app,secret,mode,okKey,okSecret}) {
     }
   }
   function okPayment(raw) {
-    const invalid = {error_code:1001,error_msg:'Invalid payment',error_data:null};
+    const invalid = reason => ({error_code:1001,error_msg:'Invalid payment',error_data:reason});
     if (!okKey || !okSecret) return {error_code:2,error_msg:'OK payments unavailable',error_data:null};
     let p;
-    try { p=unique(raw); } catch { return invalid; }
+    try { p=unique(raw); } catch { return invalid('duplicate_parameter'); }
     const signed=Object.keys(p).filter(k=>k!=='sig').sort().map(k=>k+'='+p[k]).join('');
+    if (!equal(p.sig,createHash('md5').update(signed+okSecret).digest('hex')))
+      return {error_code:104,error_msg:'Invalid signature',error_data:'signature_mismatch'};
+    if (p.application_key!==okKey) return invalid('application_key_mismatch');
+    if (p.method!=='callbacks.payment') return invalid('unexpected_method');
+    if (!positive(p.uid)) return invalid('invalid_uid');
+    if (!p.transaction_id || p.transaction_id.length>128) return invalid('invalid_transaction_id');
     const item=[okProduct,okBouquet].find(entry=>entry.item_id===p.product_code);
-    if (!equal(p.sig,createHash('md5').update(signed+okSecret).digest('hex')) ||
-        p.application_key!==okKey || p.method!=='callbacks.payment' || !positive(p.uid) ||
-        !p.transaction_id || p.transaction_id.length>128 || !item ||
-        p.amount!==String(item.price)) return invalid;
+    if (!item) return invalid('unknown_product');
+    if (p.amount!==String(item.price)) return invalid('amount_mismatch');
+    if (p.currency && p.currency.toUpperCase()!=='OK') return invalid('unsupported_currency');
     if (p.extra_attributes) {
       try {
         const extra=JSON.parse(p.extra_attributes);
-        if (!extra || typeof extra!=='object' || Array.isArray(extra) || Object.keys(extra).length) return invalid;
-      } catch { return invalid; }
+        if (!extra || typeof extra!=='object' || Array.isArray(extra)) return invalid('invalid_extra_attributes');
+        if (extra.action) return invalid('unsupported_action');
+      } catch { return invalid('invalid_extra_attributes'); }
     }
     try {
       db.exec('BEGIN IMMEDIATE');
@@ -152,9 +158,9 @@ export function openStore({file,app,secret,mode,okKey,okSecret}) {
       if (old) {
         db.exec('COMMIT');
         const same = old.app===app && old.mode===mode && old.uid===p.uid && old.sku===p.product_code && old.amount===item.price;
-        return same ? true : invalid;
+        return same ? true : invalid('transaction_conflict');
       }
-      if (item===okProduct && okOwned(p.uid)) {db.exec('ROLLBACK');return invalid;}
+      if (item===okProduct && okOwned(p.uid)) {db.exec('ROLLBACK');return invalid('already_owned');}
       db.prepare('INSERT INTO ok_payments(app,application_key,transaction_id,mode,uid,sku,amount) VALUES (?,?,?,?,?,?,?)')
         .run(app,okKey,p.transaction_id,mode,p.uid,p.product_code,item.price);
       db.exec('COMMIT');
