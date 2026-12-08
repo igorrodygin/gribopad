@@ -131,7 +131,7 @@ test('OK signed launch, shared catalog, separate payment confirmation and retry'
     const sig=createHash('md5').update(Object.keys(p).sort().map(k=>k+'='+p[k]).join('')+settings.okSecret).digest('hex');
     return new URLSearchParams({...p,sig}).toString();
   }
-  assert.equal(s.okPayment(payment()+'x').error_code,1001);
+  assert.equal(s.okPayment(payment()+'x').error_code,104);
   for(const patch of [{amount:'1'},{product_code:'moon_glade_ok_live'},{application_key:'other'}])
     assert.equal(s.okPayment(payment(patch)).error_code,1001);
   assert.equal(s.shop(okLaunch).body.owned,false);
@@ -139,9 +139,11 @@ test('OK signed launch, shared catalog, separate payment confirmation and retry'
   assert.equal(s.okPayment(payment()),true);
   assert.equal(s.okPayment(payment({uid:'987'})).error_code,1001);
   assert.equal(s.okPayment(payment({transaction_id:'other'})).error_code,1001);
+  assert.equal(s.okPayment(payment({extra_attributes:'{"action":"reg_subscription"}'})).error_data,'unsupported_action');
+  assert.equal(s.okPayment(payment({application_key:'other'})).error_data,'application_key_mismatch');
   const code=offer.bouquet.item_id;
   for(const transaction_id of ['9101','9102']){
-    const body=payment({product_code:code,transaction_id});
+    const body=payment({product_code:code,transaction_id,extra_attributes:JSON.stringify({label:'букет + ?',source:'shop'})});
     assert.equal(s.okPayment(body),true);
     assert.equal(s.okPayment(body),true);
   }
