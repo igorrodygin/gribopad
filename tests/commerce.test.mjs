@@ -216,3 +216,17 @@ test('Upgrading an existing database preserves VK and OK theme purchases',t=>{
     assert.equal(upgraded.shop(ok).body.bouquetCount,0);
   }finally{upgraded.close();}
 });
+
+test('OK shop accepts signed millisecond and second launches with the same expiry',t=>{
+  const {store}=fixture(t);
+  const now=Date.now();
+  const ok={...params,vk_client:'ok',vk_platform:'desktop_web_ok',vk_ok_user_id:'789',vk_ok_app_id:'12345'};
+  const query=ts=>createLaunchQuery({...ok,vk_ts:String(ts)},secret);
+  for(const ts of [now,Math.floor(now/1000)]){
+    const result=store.shop(query(ts));
+    assert.equal(result.status,200);
+    assert.equal(result.body.user,'ok:789');
+  }
+  for(const ts of [now-7201000,now+61000])assert.equal(store.shop(query(ts)).status,401);
+  assert.equal(store.shop(query(now).replace('vk_ok_user_id=789','vk_ok_user_id=790')).status,401);
+});
