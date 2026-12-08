@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 
 const product = {item_id:'moon_glade',title:'Тема «Лунная поляна»',price:3};
 const bouquet = {item_id:'mushroom_bouquet',title:'Грибной букет в коллекцию',price:3};
+const linkedOkApps = new Map([['54949523','512005711541']]);
 const positive = value => /^[1-9]\d{0,14}$/.test(value ?? '');
 const err = (error_code,error_msg,critical=true) => ({error:{error_code,error_msg,critical}});
 function unique(raw) {
@@ -86,7 +87,9 @@ export function openStore({file,app,secret,mode,okKey,okSecret}) {
     const signed=Object.keys(p).filter(k=>k!=='sig').sort().map(k=>k+'='+p[k]).join('');
     if(!equal(p.sig,createHash('md5').update(signed+secret).digest('hex')))return err(10,'Invalid signature');
     const suffix=mode==='test'?'_test':'';
-    if (p.app_id!==app) return err(11,'Invalid application');
+    const catalogRequest=p.notification_type==='get_item' || p.notification_type==='get_item_test';
+    const linkedCatalog=catalogRequest && p.site==='OK' && linkedOkApps.get(app)===p.app_id && positive(p.app_id);
+    if (p.app_id!==app && !linkedCatalog) return err(11,'Invalid application');
     // VK omits version in the legacy notification format.
     if (p.version!==undefined && !/^5\.\d+$/.test(p.version)) return err(11,'Invalid version');
     if (p.site && !['VK','OK'].includes(p.site)) return err(11,'Unexpected platform');
@@ -95,7 +98,7 @@ export function openStore({file,app,secret,mode,okKey,okSecret}) {
     if(!item)return err(20,'Unknown product');
     let transaction=false;
     try{
-      if (p.notification_type==='get_item' || p.notification_type==='get_item_test') {
+      if (catalogRequest) {
         if(p.site==='OK') return okKey && okSecret ? {response:{...item,expiration:600}} : err(2,'OK payments unavailable',false);
         const sameMode = p.notification_type==='get_item'+suffix;
         return item===product && sameMode && positive(p.receiver_id) && active(p.receiver_id)
