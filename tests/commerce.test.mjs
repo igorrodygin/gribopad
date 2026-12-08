@@ -230,3 +230,21 @@ test('OK shop accepts signed millisecond and second launches with the same expir
   for(const ts of [now-7201000,now+61000])assert.equal(store.shop(query(ts)).status,401);
   assert.equal(store.shop(query(now).replace('vk_ok_user_id=789','vk_ok_user_id=790')).status,401);
 });
+
+test('OK product lookup accepts the linked OK app ID only for its signed catalog',t=>{
+  const store=openStore({...config,app:'54949523',okKey:'public',okSecret:'local-ok'});
+  t.after(()=>store.close());
+  const request={app_id:'512005711541',site:'OK',method:'callbacks.getCustomProductInfo',
+    notification_type:'get_item',item:'mushroom_bouquet_ok_test',version:undefined,
+    user_id:undefined,receiver_id:undefined,order_id:undefined,status:undefined,item_id:undefined,item_price:undefined};
+  for(const item of ['moon_glade_ok_test','mushroom_bouquet_ok_test']){
+    const response=store.callback(signed({...request,item})).response;
+    assert.equal(response.item_id,item);
+    assert.equal(response.price,3);
+    assert.ok(response.title);
+  }
+  for(const patch of [{app_id:'512005711542'},{site:'VK'},{notification_type:'order_status_change_test'}]){
+    assert.equal(store.callback(signed({...request,...patch})).error.error_code,11);
+  }
+  assert.equal(store.callback(signed(request)+'x').error.error_code,10);
+});
