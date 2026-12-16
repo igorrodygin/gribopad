@@ -1,42 +1,160 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f6f3e7">
-<title>Грибопад — лесная аркада</title><link rel="icon" href="{{favicon}}">
-<script>{{bridge}}</script><script>{{platform}}
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123332">
+<title>Грибопад</title>
+<link rel="icon" href="{{favicon}}">
+<script>{{bridge}}</script>
+<script>
+{{platform}}
 let safeLocal; try { safeLocal = window.localStorage; } catch {}
 const launch = new URLSearchParams(location.search);
-const platform = connectPlatform(window.vkBridge, safeLocal, n => {
-  const best = document.getElementById('best'); if (best) best.textContent = n;
-}, {launch});
-</script><style>{{css}}</style></head><body>
-<div class="shell">
-<header><div class="brand"><span class="brandmark"><img src="{{sprite0}}" alt=""></span>Лесная аркада</div>
-<div class="toolbar"><button id="shop" aria-label="Магазин">☾ <span>Магазин</span></button><button id="help" aria-label="Правила"><span aria-hidden="true">?</span><span class="toolname">Правила</span></button><button id="sound" aria-pressed="true" aria-label="Выключить звук"><span id="soundmark" aria-hidden="true">♫</span><span class="toolname" id="soundlabel">Звук вкл.</span></button></div></header>
+const notifyProgress = () => document.dispatchEvent(new Event('progresschange'));
+const platform = connectPlatform(window.vkBridge, safeLocal, notifyProgress, {
+  launch, onTrail:notifyProgress, saveInterval:10000
+});
+</script>
+<style>{{css}}</style>
+</head>
+<body>
+<div id="scenery" aria-hidden="true"><div id="motes"></div></div>
 <main>
-<section class="hero"><div class="hero-copy"><h1>Грибопад</h1><p>Собирай одинаковые грибы по три в ряд.</p></div></section>
-<div class="layout">
-<aside class="left">
-<section class="scorecard card"><h2>Счёт</h2><strong id="score">0</strong><div class="record"><span class="star">★</span> Рекорд <b id="best">0</b></div></section>
-<section class="card harvest"><h2>Корзинка</h2><div><img src="{{basket}}" alt=""><span><strong id="picked">0</strong> <span id="pieces">грибов</span></span></div></section>
-<section class="species card"><h2>Грибной атлас</h2>
-<div><img src="{{sprite0}}" alt="">Мухомор</div><div><img src="{{sprite1}}" alt="">Сыроежка</div><div><img src="{{sprite2}}" alt="">Лисичка</div></section>
-</aside>
-<section class="machine" aria-label="Игровое поле">
-<div class="machinehead"><h2><i></i>Поляна</h2><button id="pause" aria-label="Пауза" title="Пауза" disabled>Ⅱ</button></div>
-<div class="well"><canvas id="board" width="490" height="630" aria-label="Игровое поле, 7 столбцов и 9 рядов. Управляйте стрелками или кнопками под полем." tabindex="0"></canvas>
-<div id="notice" aria-live="polite"></div>
-<div id="guide" role="status" hidden></div>
-<div class="start"><button id="start">Играть <span aria-hidden="true">▶</span></button><a class="support" href="https://github.com/igorrodygin/gribopad/issues" target="_blank" rel="noopener noreferrer">Поддержка</a></div></div>
-<div class="pad"><button data-action="left" aria-label="Гриб влево">←</button><button data-action="drop" class="drop" aria-label="Сбросить гриб"><span>↓</span> Сбросить</button><button data-action="right" aria-label="Гриб вправо">→</button></div>
-</section>
-<aside class="right">
-<section class="next card"><h2>Следующий гриб</h2><div class="preview"><img id="nextimg" alt=""></div><strong id="nextname"></strong></section>
-<section class="controls card"><h2>Управление</h2><div><span><kbd>←</kbd> <kbd>→</kbd></span>Двигать</div><div><kbd>↓</kbd>На клетку вниз</div><div><kbd>пробел</kbd>Сбросить</div><div><kbd>P</kbd>Пауза</div></section>
-</aside></div></main></div>
-<dialog id="modal"><div class="dialogcap"><img src="{{sprite0}}" alt=""></div><h2 id="dialogtitle"></h2><p id="dialogbody"></p><div id="offer" hidden><img src="{{moonpreview}}" alt="Лунный серп и звёзды над поляной"><p id="shopstatus" role="status"></p><button id="buy" hidden></button><section class="bouquet-case" aria-labelledby="bouquet-heading"><div class="bouquet-heading"><h3 id="bouquet-heading">Грибные букеты</h3><p id="bouquet-count" aria-live="polite"></p></div>
-<div id="bouquet-gallery" class="bouquet-gallery" aria-label="Купленные букеты"></div>
-<div id="bouquet-pages" hidden><button id="bouquet-prev" aria-label="Предыдущие букеты">←</button><span id="bouquet-page"></span><button id="bouquet-next" aria-label="Следующие букеты">→</button></div></section><button id="buy-bouquet" hidden></button></div><div id="support-info" hidden><a href="https://github.com/igorrodygin/gribopad/issues" target="_blank" rel="noopener noreferrer">Поддержка игры</a><small>Обращения публичны. Описывайте проблему без личных данных и чеков.</small></div><button id="primary"></button><button id="to-menu" hidden>В главное меню</button></dialog>
-<script>const art=[ '{{sprite0}}','{{sprite1}}','{{sprite2}}' ];
-const forestSrc='{{board}}';
-{{commerce}}
-{{engine}}
-{{app}}</script></body></html>
+  <section id="home" aria-label="Главное меню">
+    <header class="mast">
+      <div class="record framed deep"><img src="{{cup}}" alt=""><span>Рекорд<b id="best">0</b></span></div>
+      <div class="tools">
+        <button class="framed icon-button" id="sound" aria-label="Выключить звук" aria-pressed="true"><img src="{{sound}}" alt=""></button>
+        <button class="framed icon-button" id="help" aria-label="Как играть"><img src="{{help}}" alt=""></button>
+      </div>
+    </header>
+    <div class="welcome">
+      <h1>
+        <span class="group" aria-hidden="true">
+          <img class="sprig left" src="{{sprig}}" alt=""><img class="sprig" src="{{sprig}}" alt="">
+          <img class="character violet" src="{{sprite1}}" alt="">
+          <img class="character orange" src="{{sprite2}}" alt="">
+          <img class="character red" src="{{sprite0}}" alt="">
+          <i></i><i></i><i></i>
+        </span>
+        <img class="logo" src="{{logo}}" alt="Грибопад">
+      </h1>
+      <button class="framed green play" id="start"><img src="{{play}}" alt=""><span>Играть</span></button>
+      <span id="resume-label" hidden></span>
+    </div>
+    <nav aria-label="Разделы игры">
+      <button id="map"><img src="{{map}}" alt=""><span>Карта</span></button>
+      <button id="classic"><img src="{{basket}}" alt=""><span>Классика</span></button>
+      <button id="awards"><img src="{{medal}}" alt=""><span>Награды</span></button>
+      <button id="shop" aria-label="Лавка — магазин"><img src="{{store}}" alt=""><span>Лавка</span></button>
+    </nav>
+  </section>
+
+  <section id="game" aria-label="Партия" hidden>
+    <div class="console">
+      <div class="hud">
+        <div class="indicators">
+          <button id="pause" class="icon-button framed" aria-label="Пауза" title="Пауза (P)"><img src="{{pause}}" alt=""></button>
+          <div class="points framed deep">
+            <img id="score-star" src="{{star}}" alt="">
+            <span><small>Счёт</small><b id="score">0</b></span>
+            <div id="rating"><div id="rating-stars"><img src="{{star}}" alt=""><img src="{{star}}" alt=""><img src="{{star}}" alt=""></div><small id="moves"></small></div>
+          </div>
+          <button id="swap" class="framed" title="Обменять грибы (X)">
+            <span><small>Обмен</small><img class="swap-icon" src="{{swap}}" alt=""></span><img alt="" id="nextimg">
+          </button>
+        </div>
+        <div class="mission framed paper">
+          <img id="goal-icon" alt="">
+          <div class="goal-info">
+            <div><b id="goal-name"></b><span id="goal-count"></span></div>
+            <div class="track"><div id="fill"></div></div>
+          </div>
+          <button id="wind" title="Ветер (W)" aria-label="Ветер">
+            <img src="{{wind}}" alt=""><span id="charge"></span>
+          </button>
+        </div>
+        <div id="toast" role="status" hidden></div>
+      </div>
+      <div class="table framed">
+        <img class="vine vine-l" src="{{sprig}}" alt=""><img class="vine vine-r" src="{{sprig}}" alt="">
+        <div class="well">
+          <canvas id="board" width="448" height="576" tabindex="0" aria-label="Игровое поле, 7 столбцов и 9 рядов. Управляй стрелками или кнопками под полем."></canvas>
+          <div id="notice" role="status"></div>
+          <div id="guide" role="status" hidden></div>
+        </div>
+      </div>
+      <div class="pad">
+        <button class="framed honey" data-action="left" aria-label="Гриб влево"><img class="mirror" src="{{right}}" alt=""></button>
+        <button class="framed green" data-action="drop" aria-label="Сбросить гриб"><img src="{{drop}}" alt="">Сбросить</button>
+        <button class="framed honey" data-action="right" aria-label="Гриб вправо"><img src="{{right}}" alt=""></button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="modal" aria-labelledby="dialogtitle">
+  <div class="framed paper sheet">
+    <div class="cap">
+      <h2 id="dialogtitle" class="framed"></h2>
+      <button id="close" class="framed icon-button" aria-label="Закрыть"><img src="{{cross}}" alt=""></button>
+    </div>
+    <div id="pages">
+      <section id="route" hidden>
+        <div id="path"></div>
+        <div class="total"><img src="{{star}}" alt="Звёзды"><b id="stars-total"></b></div>
+      </section>
+      <section id="brief" hidden></section>
+      <section id="album" hidden>
+        <div id="badges"></div>
+        <div id="badge-info" aria-live="polite"></div>
+      </section>
+      <section id="book" hidden>
+        <div id="example" aria-hidden="true"><canvas id="demo" width="480" height="192"></canvas></div>
+        <h3 id="lesson-name"></h3><p id="lesson"></p>
+        <div id="dots"></div>
+      </section>
+      <section id="break" hidden>
+        <div class="pause-stats"></div>
+        <div class="options">
+          <button class="framed honey" id="pause-help">Как играть</button>
+          <button class="framed honey" id="pause-sound">Звук</button>
+        </div>
+      </section>
+      <section id="results" hidden></section>
+      <section id="offer" hidden>
+        <h3>Лунная поляна</h3>
+        <img src="{{moonpreview}}" alt="Лунный серп и звёзды над поляной">
+        <p>Постоянная тема для игрового поля</p>
+        <p id="shopstatus" role="status"></p>
+        <button class="framed green" id="buy" hidden></button>
+        <section class="bouquet-case" aria-labelledby="bouquet-heading">
+          <h3 id="bouquet-heading">Грибные букеты</h3>
+          <div id="sample" aria-hidden="true"><img src="{{sprite1}}" alt=""><img src="{{sprite0}}" alt=""><img src="{{sprite2}}" alt=""></div>
+          <p id="bouquet-count" aria-live="polite"></p>
+          <div id="bouquet-gallery" class="bouquet-gallery" aria-label="Купленные букеты"></div>
+          <div id="bouquet-pages" hidden>
+            <button class="framed icon-button" id="bouquet-prev" aria-label="Предыдущие букеты"><img src="{{right}}" class="mirror" alt=""></button>
+            <span id="bouquet-page"></span>
+            <button class="framed icon-button" id="bouquet-next" aria-label="Следующие букеты"><img src="{{right}}" alt=""></button>
+          </div>
+          <button class="framed green" id="buy-bouquet" hidden></button>
+        </section>
+      </section>
+      <div id="support-info" hidden><a href="https://github.com/igorrodygin/gribopad/issues" target="_blank" rel="noopener noreferrer">Поддержка игры</a><small>Обращения публичны. Не прикладывай личные данные и чеки.</small></div>
+    </div>
+    <div class="actions">
+      <button class="framed green" id="primary"></button>
+      <button id="secondary" class="framed honey" hidden></button>
+      <button id="to-menu" hidden>В главное меню</button>
+    </div>
+  </div>
+</dialog>
+<script>
+const icons = {{icons}};
+const art = [icons.sprite0, icons.sprite1, icons.sprite2];
+const forestSrc = icons.board;
+{{app}}
+</script>
+</body></html>
