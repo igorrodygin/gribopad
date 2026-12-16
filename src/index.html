@@ -40,7 +40,7 @@ const platform = connectPlatform(window.vkBridge, safeLocal, notifyProgress, {
         </span>
         <img class="logo" src="{{logo}}" alt="Грибопад">
       </h1>
-      <button class="framed green play" id="start"><img src="{{play}}" alt=""><span>Играть</span></button>
+      <button class="framed green play" id="start"><span>Играть</span></button>
       <span id="resume-label" hidden></span>
     </div>
     <nav aria-label="Разделы игры">
@@ -87,7 +87,7 @@ const platform = connectPlatform(window.vkBridge, safeLocal, notifyProgress, {
       </div>
       <div class="pad">
         <button class="framed honey" data-action="left" aria-label="Гриб влево"><img class="mirror" src="{{right}}" alt=""></button>
-        <button class="framed green" data-action="drop" aria-label="Сбросить гриб"><img src="{{drop}}" alt="">Сбросить</button>
+        <button class="framed green" data-action="drop" aria-label="Сбросить гриб">Сбросить</button>
         <button class="framed honey" data-action="right" aria-label="Гриб вправо"><img src="{{right}}" alt=""></button>
       </div>
     </div>
