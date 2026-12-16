@@ -28,51 +28,57 @@ def save(img, name, edge=True):
 
 # Letters for the title, baseline at 24. Draw the contours at final texel size.
 def title():
-    glyphs=[]
-    def letter(w):
+    word='Хрибопадение'
+    glyphs={}
+    def letter(char,w):
         img=canvas(w,31)
-        glyphs.append(img)
+        glyphs[char]=img
         return ImageDraw.Draw(img)
     box=lambda xy:d.rectangle(xy,fill='white')
     cut=lambda xy:d.rectangle(xy,fill=0)
-    # Г
-    d=letter(19)
-    box((0,0,18,4));box((2,2,8,24));box((0,21,10,24));box((14,4,18,8))
-    # р
-    d=letter(18)
+    d=letter('Х',22)
+    for y in (0,21):
+        box((0,y,8,y+3));box((13,y,21,y+3))
+    d.polygon([(0,1),(7,1),(21,23),(14,23)],fill='white')
+    d.polygon([(14,1),(21,1),(7,23),(0,23)],fill='white')
+    d=letter('р',18)
     box((0,7,6,10));box((1,8,6,30));box((0,28,8,30))
     d.rounded_rectangle((4,6,17,24),5,fill='white')
     d.rounded_rectangle((6,10,11,20),2,fill=0);cut((6,7,7,7))
-    # и
-    d=letter(18)
+    d=letter('и',18)
     box((0,7,5,23));box((1,23,5,24));box((11,7,16,24));box((16,21,17,24))
     d.polygon([(3,19),(11,10),(13,15),(5,24)],fill='white')
-    # б
-    d=letter(18)
+    d=letter('б',18)
     d.rounded_rectangle((0,1,16,20),6,fill='white')
     box((10,1,17,4));box((14,0,17,4));cut((6,5,17,19));cut((5,7,6,10))
     d.rounded_rectangle((0,8,17,24),6,fill='white')
     d.rounded_rectangle((6,12,11,20),2,fill=0)
-    # о
-    d=letter(18)
+    d=letter('о',18)
     d.rounded_rectangle((0,6,17,24),6,fill='white')
     d.rounded_rectangle((6,10,11,20),2,fill=0)
-    # п
-    d=letter(18)
+    d=letter('п',18)
     box((0,7,16,10));box((1,9,6,24));box((11,9,16,24));box((16,22,17,24))
-    # а
-    d=letter(18)
+    d=letter('а',18)
     d.rounded_rectangle((1,6,16,17),5,fill='white')
     cut((0,10,10,16));box((11,10,16,24));box((14,21,17,24))
     d.rounded_rectangle((0,13,15,24),5,fill='white')
     box((10,14,14,22));d.rounded_rectangle((5,16,10,20),1,fill=0)
-    # д
-    d=letter(22)
+    d=letter('д',22)
     box((4,7,18,10));box((13,10,18,21));box((0,21,21,24));box((0,24,4,28));box((17,24,21,28))
     d.polygon([(5,9),(10,9),(10,14),(8,21),(2,21),(5,14)],fill='white')
-    img=canvas(sum(g.width for g in glyphs)+2*7+12,50)
+    d=letter('е',18)
+    d.rounded_rectangle((0,6,17,24),6,fill='white')
+    d.rounded_rectangle((5,10,12,13),1,fill=0)
+    cut((6,17,17,19));cut((7,20,13,20))
+    d=letter('н',18)
+    box((0,7,5,23));box((1,23,5,24));box((11,7,16,24));box((16,21,17,24))
+    box((5,14,11,17))
+    gap=2
+    img=canvas(sum(glyphs[c].width for c in word)+gap*(len(word)-1)+12,52)
     x=6
-    for g,dy in zip(glyphs,[6,4,2,1,1,2,4,6]):
+    for index,char in enumerate(word):
+        g=glyphs[char]
+        dy=round(7*((2*index/(len(word)-1))-1)**2)
         for i in range(g.width):
             for j in range(g.height):
                 if g.getpixel((i,j))[3]:
@@ -80,7 +86,7 @@ def title():
                     if j==g.height-1 or not g.getpixel((i,j+1))[3]: color='#e68835'
                     if not j or not g.getpixel((i,j-1))[3]: color=white
                     img.putpixel((x+i,j+4+dy),Image.new('RGBA',(1,1),color).getpixel((0,0)))
-        x+=g.width+2
+        x+=g.width+gap
     img=outline(img,'#80351c',1)
     img=outline(img,'#5e251f',1,2)
     img=outline(img,'#361c1c',1,1)
