@@ -53,17 +53,19 @@ const platform = connectPlatform(window.vkBridge, safeLocal, notifyProgress, {
 
   <section id="game" aria-label="Партия" hidden>
     <div class="console">
+      <div class="caption">
+        <div id="chapter"><small id="level-number"></small><b id="level-name"></b></div>
+        <div id="guide" role="status" hidden></div>
+      </div>
       <div class="hud">
         <div class="indicators">
-          <button id="pause" class="icon-button framed" aria-label="Пауза" title="Пауза (P)"><img src="{{pause}}" alt=""></button>
+          <button id="pause" class="icon-button framed" aria-label="Пауза" title="Пауза (P, Esc)"><img src="{{pause}}" alt=""></button>
           <div class="points framed deep">
             <img id="score-star" src="{{star}}" alt="">
             <span><small>Счёт</small><b id="score">0</b></span>
             <div id="rating"><div id="rating-stars"><img src="{{star}}" alt=""><img src="{{star}}" alt=""><img src="{{star}}" alt=""></div><small id="moves"></small></div>
           </div>
-          <button id="swap" class="framed" title="Обменять грибы (X)">
-            <span><small>Обмен</small><img class="swap-icon" src="{{swap}}" alt=""></span><img alt="" id="nextimg">
-          </button>
+          <div id="toast" role="status" hidden></div>
         </div>
         <div class="mission framed paper">
           <img id="goal-icon" alt="">
@@ -71,24 +73,22 @@ const platform = connectPlatform(window.vkBridge, safeLocal, notifyProgress, {
             <div><b id="goal-name"></b><span id="goal-count"></span></div>
             <div class="track"><div id="fill"></div></div>
           </div>
-          <button id="wind" title="Ветер (W)" aria-label="Ветер">
-            <img src="{{wind}}" alt=""><span id="charge"></span>
-          </button>
         </div>
-        <div id="toast" role="status" hidden></div>
       </div>
       <div class="table framed">
         <img class="vine vine-l" src="{{sprig}}" alt=""><img class="vine vine-r" src="{{sprig}}" alt="">
         <div class="well">
-          <canvas id="board" width="448" height="576" tabindex="0" aria-label="Игровое поле, 7 столбцов и 9 рядов. Управляй стрелками или кнопками под полем."></canvas>
+          <canvas id="board" width="448" height="576" tabindex="0" aria-label="Игровое поле, 7 столбцов и 9 рядов. Нажми на столбец, чтобы сбросить гриб. Стрелки влево и вправо для выбора, стрелка вниз или пробел для броска." aria-keyshortcuts="ArrowLeft ArrowRight ArrowDown Space"></canvas>
           <div id="notice" role="status"></div>
-          <div id="guide" role="status" hidden></div>
         </div>
       </div>
-      <div class="pad">
-        <button class="framed honey" data-action="left" aria-label="Гриб влево"><img class="mirror" src="{{right}}" alt=""></button>
-        <button class="framed green" data-action="drop" aria-label="Сбросить гриб">Сбросить</button>
-        <button class="framed honey" data-action="right" aria-label="Гриб вправо"><img src="{{right}}" alt=""></button>
+      <div class="powers">
+        <button id="swap" class="framed" title="Обменять грибы (X)">
+          <img alt="" id="nextimg"><span>Обмен<img class="swap-icon" src="{{swap}}" alt=""></span>
+        </button>
+        <button id="wind" class="framed" title="Ветер (W)" aria-label="Ветер">
+          <img src="{{wind}}" alt=""><span>Ветер<small id="charge"></small></span>
+        </button>
       </div>
     </div>
   </section>

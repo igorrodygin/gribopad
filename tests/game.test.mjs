@@ -14,7 +14,7 @@ function create(support={}) {
 }
 test('Opening match, particles phase, settling and next piece',()=>{
   const g=newRound(),next=g.next;
-  assert.deepEqual(findMatches(g.board),[]);g.phase='falling';move(g,1);step(g,true);
+  assert.deepEqual(findMatches(g.board),[]);g.phase='falling';step(g,true);
   assert.equal(g.phase,'popping');assert.equal(g.score,30);
   advance(g,599);assert.equal(g.phase,'popping');advance(g,1);
   assert.equal(g.phase,'falling');assert.equal(g.piece.kind,next);assert.deepEqual(findMatches(g.board),[]);
@@ -90,7 +90,8 @@ for(const mode of ['unsupported','read error','write unsupported','write false',
 test('Opening waits for the player to align and drop, even after a long pause',()=>{
   const g=newRound();g.phase='falling';
   for(let i=0;i<1200;i++)advance(g,100);
-  assert.deepEqual([g.piece.x,g.piece.y,g.score],[2,0,0]);
+  assert.deepEqual([g.piece.x,g.piece.y,g.score],[3,0,0]);
+  move(g,-1);
   step(g,true);assert.equal(g.guiding,true);
   move(g,1);advance(g,20000);assert.equal(g.score,0);
   step(g,true);assert.equal(g.guiding,false);assert.equal(g.score,30);

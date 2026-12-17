@@ -30,7 +30,7 @@ test('Every clearing opens without a pre-existing match or blocked spawn',()=>{
 });
 test('Three opening moves win the first clearing. Replays never take away a star or duplicate a prize',()=>{
   const g=play(1,true), trail=readTrail();
-  step(g,true);assert.equal(g.turns,0);
+  move(g,-1);step(g,true);assert.equal(g.turns,0);
   drop(g,3);assert.equal(trackRound(g,trail).length,1);assert.equal(currentLevel(trail),1);
   drop(g,0);drop(g,6);
   assert.equal(g.phase,'won');assert.equal(g.score,90);assert.equal(starsFor(g),3);

@@ -1,6 +1,7 @@
 let muted=false, audioCtx, vkHidden=false, betweenGames=false, frozen=document.hidden;
 let playing=false, previousFrame=0, roundAwards=[], intro='', tip='', tipTime=0, toastTime=0;
-let swipe=null,windExplained=false;
+let keyboard=false,windExplained=false;
+const touchScreen=matchMedia('(pointer: coarse)');
 try { muted = safeLocal?.getItem('gribopad_muted') === '1'; } catch {}
 
 function soundUI() {
@@ -33,7 +34,7 @@ function lifecycle() {
   frozen=document.hidden || vkHidden || betweenGames;
   previousFrame=0;
   if(frozen){
-    swipe=null;
+    aim.cancel();
     audioCtx?.suspend().catch(()=>{});
     if(!betweenGames)platform.sync();
   } else {
@@ -78,20 +79,21 @@ function updateGuide(){
   let message=tip, highlight='';
   if(g.guiding){
     const offset=OPENING_COLUMN-g.piece.x;
-    highlight=offset===0?'drop':offset>0?'right':'left';
-    message=offset===0?'Нажми «Сбросить» для тройки':offset>0?
-      'Сдвинь гриб вправо':'Сдвинь гриб влево';
+    if(keyboard && offset)message=offset>0?'Вернись к цели стрелкой →':'Вернись к цели стрелкой ←';
+    else if(keyboard)message='Для броска нажми ↓ или пробел';
+    else message=touchScreen.matches?'Коснись золотой клетки, чтобы собрать тройку':'Нажми ↓ или кликни по золотой клетке';
   }else if(intro==='swap'){
-    highlight='swap';message='Нажми «Обмен», чтобы взять лисичку';
-  }else if(intro==='nuts')message='Собери грибы под желудями, чтобы те упали на землю';
+    highlight='swap';message=keyboard?'Нажми X, чтобы взять лисичку':'Нажми «Обмен», чтобы взять лисичку';
+  }else if(intro==='nuts')message='Собери грибы под желудями, чтобы те упали';
   else if(intro==='wind'){
-    highlight='wind';message='Ветер готов! Нажми на листок, чтобы убрать нижний ряд.';
+    highlight='wind';message=keyboard?'Нажми W, чтобы убрать нижний ряд':'Ветер готов! Нажми на листок';
   }
   const guide=el('guide');
   guide.hidden=!message || g.phase!=='falling';
+  el('chapter').hidden=!guide.hidden;
   if(guide.textContent!==message)guide.textContent=message;
-  for(const button of document.querySelectorAll('.pad button,#swap,#wind')){
-    button.classList.toggle('callout',!guide.hidden && highlight===(button.dataset.action||button.id));
+  for(const button of document.querySelectorAll('.powers button')){
+    button.classList.toggle('callout',!guide.hidden && highlight===button.id);
   }
 }
 function updateHud() {
@@ -108,6 +110,8 @@ function updateHud() {
   el('nextimg').src=art[g.next];
   const canSwap=!g.swapped && g.piece.kind!==g.next && !g.guiding && g.phase==='falling';
   el('swap').classList.toggle('spent',!canSwap);
+  el('swap').disabled=g.guiding;
+  el('wind').disabled=g.guiding;
   el('swap').setAttribute('aria-label','Следующий гриб — '+names[g.next]+'. '+(canSwap?'Обменять':'Обмен недоступен'));
   el('goal-icon').src=icons[goalIcon(stage)];
   el('goal-name').textContent=stage?goalText(stage):'В корзине';
@@ -176,8 +180,8 @@ function transition(prevNuts) {
     platform.sync();
   }else if(g.phase==='falling'){
     if(g.charge===WIND_COST && !windExplained && !(platform.trail.lessons & lessons.wind) && !g.winds){intro='wind';windExplained=true;}
-    else if(g.level===1 && g.turns===1 && !platform.trail.stars[0])
-      hint('Собери три сыроежки слева',3100);
+    else if(g.level===1 && g.turns===1 && g.picked===3 && g.piece.kind===1 && !platform.trail.stars[0])
+      hint(keyboard?'Сдвинь гриб до упора влево и нажми ↓':'Нажми на крайний левый столбец',3800);
     else if(g.level===1 && g.turns===2 && g.picked===6 && g.piece.kind===2 && g.board[6][6]===2)
       hint('Ещё три лисички справа!',3500);
   }
@@ -186,7 +190,10 @@ function transition(prevNuts) {
 function changeBoard(run) {
   const {turns,phase,score,nuts}=g;
   run();
-  if(phase!==g.phase || turns!==g.turns || score!==g.score)transition(nuts);
+  if(phase!==g.phase || turns!==g.turns || score!==g.score){
+    aim.cancel();
+    transition(nuts);
+  }
 }
 function drawFrame(t) {
   const delta=previousFrame?Math.min(100,t-previousFrame):0;
@@ -207,25 +214,26 @@ function wake() {
   previousFrame=0;
   if(playing && !view && !frozen)frameRequest=requestAnimationFrame(drawFrame);
 }
-function startRound(level) {
+function startRound(level,automatic=false) {
   if(betweenGames)return;
-  unlockAudio();dismiss();
+  if(!automatic)unlockAudio();
+  dismiss();aim.cancel();
   const trail=platform.trail;
   Object.assign(g,newRound(level,!(trail.lessons & lessons.move)));
   g.phase='falling';playing=true;
   intro=level===2 && !(trail.lessons&lessons.swap)?'swap':level===3 && !(trail.lessons&lessons.nuts)?'nuts':'';
-  roundAwards=[];dropTrail=null;swipe=null;tip='';tipTime=0;toastTime=0;
+  roundAwards=[];dropTrail=null;tip='';tipTime=0;toastTime=0;
   el('home').hidden=true;
   el('game').hidden=false;
   el('notice').textContent='';
   el('toast').hidden=true;
   document.body.classList.add('in-game');
   markScreen();
-  if(level>1)banner(goalIcon(stages[level-1]),'Уровень '+level,stages[level-1].name,1300);
-  if(!level && !g.guiding)banner('cup','Классика','Игра на рекорд',1300);
+  el('level-number').textContent=level?'Уровень '+level:'Классика';
+  el('level-name').textContent=level?stages[level-1].name:'Игра на рекорд';
   updateHud();render(performance.now());wake();
   board.focus({preventScroll:true});
-  tones([330,494],.07,.04);
+  if(!automatic)tones([330,494],.07,.04);
 }
 async function nextRound(level) {
   if(betweenGames)return;
@@ -245,7 +253,8 @@ async function nextRound(level) {
 }
 function input(action) {
   if(!playing || view || frozen || g.phase!=='falling')return;
-  unlockAudio();
+  if(g.guiding && (action==='wind'||action==='swap'))return;
+  aim.cancel();unlockAudio();
   board.focus({preventScroll:true});
   if(action==='wind'){
     if(g.charge<WIND_COST)return hint('Собери 12 грибов, чтобы убрать нижний ряд');
@@ -259,19 +268,17 @@ function input(action) {
     updateProgress();updateHud();
     if(g.level===2 && g.turns===0 && g.piece.kind===2)hint('Сбрось лисичку в середину ряда');
   }else{
-    const wasIntro=intro;
-    if(intro==='nuts' || intro==='wind')intro='';
+    if(intro==='nuts' || intro==='wind' || action==='drop')intro='';
     if(action==='left'||action==='right') {
       move(g,action==='left'?-1:1);
       tones([220],.03,.024);
-    }else{
-      if(wasIntro==='swap')intro='';
-      if(action==='drop' && (!g.guiding || g.piece.x===OPENING_COLUMN)){
+    }else if(action==='drop'){
+      if(!g.guiding || g.piece.x===OPENING_COLUMN){
         dropTrail={...g.piece,row:landingRow(g),start:performance.now()};
         tones([155],.04,.045);
       }
       tip='';
-      changeBoard(()=>{g.clock=0;step(g,action==='drop');});
+      changeBoard(()=>{g.clock=0;step(g,true);});
     }
     updateGuide();
   }
@@ -285,11 +292,14 @@ el('pause-help').onclick=()=>show('help');
 el('to-menu').onclick=toHome;
 el('close').onclick=back;
 modal.addEventListener('cancel',e=>{e.preventDefault();back();});
-document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>input(b.dataset.action));
+document.addEventListener('pointerdown',()=>{
+  if(keyboard && playing){keyboard=false;updateGuide();}
+},true);
 el('swap').onclick=()=>input('swap');
 el('wind').onclick=()=>input('wind');
 document.addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
+  if(playing && e.repeat && playKeys[e.code])e.preventDefault();
   if(view){
     if(e.code==='KeyP' && view==='pause' && !e.repeat)back();
     if(view==='help' && e.code==='ArrowRight')el('primary').click();
@@ -301,25 +311,19 @@ document.addEventListener('keydown',e=>{
     if(!e.repeat){e.preventDefault();show('pause');}return;
   }
   if(e.code==='Space' && e.target.closest('button'))return;
-  const action={ArrowLeft:'left',ArrowRight:'right',ArrowDown:'down',Space:'drop',KeyX:'swap',KeyW:'wind'}[e.code];
-  if(action){e.preventDefault();if(!e.repeat||['left','right','down'].includes(action))input(action);}
+  const action=keyAction(e.code,e.repeat);
+  if(action){e.preventDefault();keyboard=true;input(action);}
 });
-board.onpointerdown=e=>{
-  if(!e.isPrimary || e.button!==0 || g.phase!=='falling')return;
-  swipe={x:e.clientX,y:e.clientY,id:e.pointerId};
-  board.setPointerCapture(e.pointerId);
-};
-board.onpointercancel=()=>{swipe=null;};
-board.onpointerup=e=>{
-  if(!swipe||swipe.id!==e.pointerId)return;
-  const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y;swipe=null;
-  if(Math.max(Math.abs(dx),Math.abs(dy))<12){
-    const rect=board.getBoundingClientRect();
-    const dx=Math.floor((e.clientX-rect.left)/rect.width*COLS)-g.piece.x;
-    for(let i=0;i<Math.abs(dx);i++)input(dx<0?'left':'right');
-  }else if(Math.abs(dx)>Math.abs(dy))input(dx<0?'left':'right');
-  else if(dy>0)input('drop');
-};
+const aim=boardControls(board,g,()=>playing && !view && !frozen,x=>{
+  if(g.guiding && x!==OPENING_COLUMN){
+    el('guide').textContent='Первая тройка — в центре. Нажми на золотую клетку';
+    return;
+  }
+  if(!canReach(g,x))return hint('Путь закрыт. Выбери ближний столбец',1400);
+  g.piece.x=x;
+  input('drop');
+});
+window.addEventListener('blur',aim.cancel);
 
 if(!reducedMotion.matches)for(let i=0;i<22;i++) {
   const dot=document.createElement('i');
@@ -331,3 +335,19 @@ if(isVK){
   theme.refresh();
 }
 soundUI();updateHome();
+
+// Start with a playable, untimed first move only when there is no saved progress.
+function firstVisit(){
+  const trail=platform.trail;
+  return !platform.best && !trail.lessons && !trail.awards && !trail.stars.some(Boolean);
+}
+if(firstVisit()){
+  const home=el('home');
+  home.classList.add('loading');
+  // A slow profile must not interrupt the player after the menu opens.
+  const profile=isVK?deadline(platform.ready,1200):Promise.resolve();
+  profile.then(()=>true,()=>false).then(ready=>{
+    home.classList.remove('loading');
+    if(ready && firstVisit() && !view && !playing)startRound(1,true);
+  });
+}

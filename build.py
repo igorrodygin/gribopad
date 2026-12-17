@@ -33,5 +33,5 @@ assets['icons'] = json.dumps({k:assets[k] for k in (
     'sprite0','sprite1','sprite2','board','basket','star','nut','cup','map','wind','medal',
     'lock','swap','right','check','play','help','drop','sound','mute')})
 assets['app'] = '\n'.join(read(f'src/{name}.js') for name in (
-    'commerce','engine','progress','render','shop','examples','views','app'))
+    'commerce','engine','progress','controls','render','shop','examples','views','app'))
 out.write_text(apply(read('src/index.html')))

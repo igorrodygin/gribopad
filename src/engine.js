@@ -76,7 +76,7 @@ function newRound(level = 0, teach = true) {
   floor.forEach((column, x) => [...column].forEach((k, i) => {
     g.board[ROWS - 1 - i][x] = k === 'A' ? ACORN : (+k + (stage ? 0 : first)) % 3;
   }));
-  g.piece = {x:g.guiding ? OPENING_COLUMN - 1 : OPENING_COLUMN, y:0, kind:first};
+  g.piece = {x:OPENING_COLUMN, y:0, kind:first};
   g.next = nextKind(g);
   return g;
 }
@@ -97,10 +97,17 @@ function starsFor(g) {
 function vacant(g, x, y) {
   return x >= 0 && x < COLS && y < ROWS && g.board[y][x] === null;
 }
-function landingRow(g) {
+function landingRow(g, x = g.piece.x) {
   let y = g.piece.y;
-  while (vacant(g, g.piece.x, y + 1)) y++;
+  while (vacant(g, x, y + 1)) y++;
   return y;
+}
+// A direct throw must follow the same path as horizontal key presses.
+function canReach(g, x) {
+  if(!Number.isInteger(x) || x<0 || x>=COLS || g.phase!=='falling')return false;
+  const dx=Math.sign(x-g.piece.x);
+  for(let i=g.piece.x;i!==x;i+=dx)if(!vacant(g,i+dx,g.piece.y))return false;
+  return true;
 }
 function move(g, direction) {
   if (g.phase === 'falling' && vacant(g, g.piece.x + direction, g.piece.y))

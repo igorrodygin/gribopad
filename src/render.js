@@ -79,10 +79,13 @@ function render(now) {
   for(let y=1;y<ROWS;y++) rect(0,y*size,board.width,1,'#caeade24');
   const pulse = reducedMotion.matches ? 0 : Math.sin(now/240);
   if(g.phase==='falling' || g.usingWind && g.phase==='popping') {
-    const {x,y,kind}=g.piece, land=landingRow(g);
-    rect(x*size,y*size,size,(land-y+1)*size,'#dbe9b716');
+    const {y,kind}=g.piece, selection=aim.preview();
+    const valid=selection!==null && canReach(g,selection) && (!g.guiding || selection===OPENING_COLUMN);
+    const x=valid?selection:g.piece.x, land=landingRow(g,x);
+    if(selection!==null && !valid)rect(selection*size,0,size,board.height,'#ff786334');
+    rect(x*size,y*size,size,(land-y+1)*size,valid?'#aaf6b244':'#dbe9b716');
     if (land>y) {
-      drawSprite(kind,x,land,.9,.28);
+      drawSprite(kind,x,land,.9,valid ? .62 : .28);
       rect((x+.21)*size,(land+.92)*size,.58*size,3,'#c6f1ca94');
       for(let i=y+1;i<land;i++)rect((x+.5)*size-2,(i+.5)*size,4,4,'#c9ffd04d');
     }
@@ -101,23 +104,23 @@ function render(now) {
       ctx.strokeRect(left+2,top+2,size-4,size-4);
       for(let i=0;i<4;i++)sparkle(left+(i%2)*size,top+Math.floor(i/2)*size,5+pulse*2,'#fff4b9');
     }
-    if(g.guiding && x!==OPENING_COLUMN) {
-      const dir=Math.sign(OPENING_COLUMN-x);
-      const cx=(x+.5+dir*(.87+.055*pulse))*size;
-      for(let i=-6;i<=6;i++)rect(cx+dir*(7-Math.abs(i))*3,size*.5+i*3,8,4,'#fff2a2');
-    }
     drawSprite(kind,x,y);
   }
-  if(dropTrail && !reducedMotion.matches) {
-    const {x,y,row,start}=dropTrail;
-    const alpha=clamp(1-(now-start)/180);
-    if(alpha) {
-      ctx.globalAlpha=alpha*.36;
-      for(let i=0;i<3;i++)rect((x+.24+i*.25)*size,(row-(row-y)*alpha)*size,4,(row-y)*alpha*size,'#fff1a9');
+  // Animate the throw without delaying the next input or scoring twice.
+  if(dropTrail) {
+    const {x,y,row,start,kind}=dropTrail;
+    const t=clamp((now-start)/140);
+    if(reducedMotion.matches || t===1 || row===y)dropTrail=null;
+    else {
+      const at=y+(row-y)*t*t;
+      ctx.globalAlpha=(1-t)*.44;
+      for(let i=0;i<3;i++)rect((x+.24+i*.25)*size,(y+.5)*size,4,(at-y)*size,'#fff1a9');
       ctx.globalAlpha=1;
-    } else dropTrail=null;
+      drawSprite(kind,x,at);
+    }
   }
   for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++) {
+    if(dropTrail && dropTrail.x===x && dropTrail.row===y)continue;
     if(g.board[y][x]!==null)paintCell(x,y,g.board[y][x],now);
   }
 }
