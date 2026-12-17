@@ -105,8 +105,8 @@ button.play{
 #resume-label,nav span{font-size:clamp(17px,2.75vh,22px);line-height:1.2;color:#fffbe5;
   text-shadow:0 2px 1px #08231f,0 0 2px #071e1b,0 0 5px #061e1be0}
 #resume-label{position:absolute;top:calc(100% + 7px);white-space:nowrap}
-nav{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);display:flex;width:min(94%,69vh,592px);justify-content:space-between}
-nav button{display:grid;justify-items:center;gap:3px;align-content:end;width:24%;min-height:48px}
+nav{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);display:flex;width:min(94%,69vh,592px)}
+nav button{display:grid;justify-items:center;gap:3px;align-content:end;flex:1;min-height:48px}
 nav img{width:clamp(48px,8.5vh,76px);filter:drop-shadow(0 4px 0 #07161b6b)}
 @keyframes arrive{from{opacity:0;transform:translateY(9px) scale(.98)}to{opacity:1;transform:none}}
 @media(max-width:550px){
